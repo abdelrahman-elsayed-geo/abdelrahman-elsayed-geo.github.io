@@ -1,0 +1,162 @@
+{
+ "buckets": 31,
+ "key_rule": "narrator_id % 31, file name zero-padded to two digits",
+ "files": [
+  {
+   "file": "data/r/00.json",
+   "narrators": 140,
+   "bytes": 110932
+  },
+  {
+   "file": "data/r/01.json",
+   "narrators": 132,
+   "bytes": 123284
+  },
+  {
+   "file": "data/r/02.json",
+   "narrators": 135,
+   "bytes": 114259
+  },
+  {
+   "file": "data/r/03.json",
+   "narrators": 154,
+   "bytes": 133904
+  },
+  {
+   "file": "data/r/04.json",
+   "narrators": 141,
+   "bytes": 122856
+  },
+  {
+   "file": "data/r/05.json",
+   "narrators": 130,
+   "bytes": 93852
+  },
+  {
+   "file": "data/r/06.json",
+   "narrators": 143,
+   "bytes": 114565
+  },
+  {
+   "file": "data/r/07.json",
+   "narrators": 122,
+   "bytes": 113351
+  },
+  {
+   "file": "data/r/08.json",
+   "narrators": 129,
+   "bytes": 113070
+  },
+  {
+   "file": "data/r/09.json",
+   "narrators": 127,
+   "bytes": 107492
+  },
+  {
+   "file": "data/r/10.json",
+   "narrators": 129,
+   "bytes": 109205
+  },
+  {
+   "file": "data/r/11.json",
+   "narrators": 150,
+   "bytes": 146370
+  },
+  {
+   "file": "data/r/12.json",
+   "narrators": 113,
+   "bytes": 80987
+  },
+  {
+   "file": "data/r/13.json",
+   "narrators": 127,
+   "bytes": 109394
+  },
+  {
+   "file": "data/r/14.json",
+   "narrators": 132,
+   "bytes": 112508
+  },
+  {
+   "file": "data/r/15.json",
+   "narrators": 132,
+   "bytes": 105475
+  },
+  {
+   "file": "data/r/16.json",
+   "narrators": 132,
+   "bytes": 111398
+  },
+  {
+   "file": "data/r/17.json",
+   "narrators": 141,
+   "bytes": 115670
+  },
+  {
+   "file": "data/r/18.json",
+   "narrators": 138,
+   "bytes": 103375
+  },
+  {
+   "file": "data/r/19.json",
+   "narrators": 147,
+   "bytes": 116972
+  },
+  {
+   "file": "data/r/20.json",
+   "narrators": 137,
+   "bytes": 134705
+  },
+  {
+   "file": "data/r/21.json",
+   "narrators": 146,
+   "bytes": 121866
+  },
+  {
+   "file": "data/r/22.json",
+   "narrators": 130,
+   "bytes": 104660
+  },
+  {
+   "file": "data/r/23.json",
+   "narrators": 128,
+   "bytes": 98581
+  },
+  {
+   "file": "data/r/24.json",
+   "narrators": 141,
+   "bytes": 129720
+  },
+  {
+   "file": "data/r/25.json",
+   "narrators": 144,
+   "bytes": 122311
+  },
+  {
+   "file": "data/r/26.json",
+   "narrators": 149,
+   "bytes": 114880
+  },
+  {
+   "file": "data/r/27.json",
+   "narrators": 132,
+   "bytes": 106560
+  },
+  {
+   "file": "data/r/28.json",
+   "narrators": 134,
+   "bytes": 118237
+  },
+  {
+   "file": "data/r/29.json",
+   "narrators": 148,
+   "bytes": 115232
+  },
+  {
+   "file": "data/r/30.json",
+   "narrators": 140,
+   "bytes": 109311
+  }
+ ],
+ "total_bytes": 3534982
+}
