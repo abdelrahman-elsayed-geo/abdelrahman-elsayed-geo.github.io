@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>سند — الحديث النبوي من مصدره</title>
+<meta name="description" content="سند: مكتبة الحديث النبوي — الكتب الستة والموطأ والأربعون، بنصوصها الأصلية وأحكام المحدثين كما وردت في المصدر.">
+<meta name="theme-color" content="#FBF7EF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0C1311" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="سند">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preload" href="fonts/amiri.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/plex-r.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="app.css">
+<script>
+(function(){
+  try {
+    var t = localStorage.getItem('sanad.theme') || 'auto';
+    if (t !== 'auto') document.documentElement.setAttribute('data-theme', t);
+    var z = localStorage.getItem('sanad.size');
+    if (z) document.documentElement.style.setProperty('--read-size', z + 'rem');
+  } catch (e) {}
+})();
+</script>
+</head>
+<body>
+<div id="app">
+  <header id="bar" class="bar"></header>
+  <main id="view" tabindex="-1" aria-live="polite"></main>
+  <nav id="tabs" class="tabs" aria-label="التنقل"></nav>
+</div>
+<div id="sheet" class="sheet" hidden>
+  <div class="sheet-backdrop" data-close></div>
+  <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+    <div class="sheet-grab" data-close></div>
+    <div id="sheet-body"></div>
+  </div>
+</div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>
