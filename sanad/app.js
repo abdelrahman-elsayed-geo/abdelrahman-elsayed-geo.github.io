@@ -326,8 +326,21 @@ function viewHome(seq, put) {
 }
 
 /* ---------------- book ---------------- */
+function cardText(text) {
+  if (!text) return '';
+  const { isnad, matn } = splitIsnad(text);
+  let src = (isnad && matn && matn.length > 40) ? matn : text;
+  src = src.replace(/\s+/g, ' ').trim();
+  if (src.length > 150) {
+    const cut = src.slice(0, 150);
+    const sp = cut.lastIndexOf(' ');
+    src = (sp > 90 ? cut.slice(0, sp) : cut).replace(/[،.:؛\s]+$/, '') + '…';
+  }
+  return src;
+}
 function hadithCard(b, rec) {
-  const t = rec.t ? esc(rec.t) : '<span class="muted">لا يوجد نص لهذا الحديث في المصدر</span>';
+  const pv = cardText(rec.t || '');
+  const t = pv ? esc(pv) : '<span class="muted">لا يوجد نص لهذا الحديث في المصدر</span>';
   return `<a class="hcard" href="#/h/${b.id}/${rec.n}" data-n="${rec.n}">
     <div class="num">${fmt(rec.n)}</div>
     <div class="txt">${t}</div></a>`;
@@ -342,7 +355,7 @@ async function viewBook(seq, put, id, sec) {
 
   const dl = dlState();
   const chips = b.sections.map(s =>
-    `<button class="chip" data-from="${s.from}">${fmt(s.from)}–${fmt(s.to)}</button>`).join('');
+    `<button class="chip" data-from="${s.from}">${esc(s.ar || (fmt(s.from) + ' – ' + fmt(s.to)))}</button>`).join('');
   put(`<div class="wrap">
     <div class="book-head">
       <h1>${esc(b.title)}</h1>
@@ -418,10 +431,10 @@ async function viewBook(seq, put, id, sec) {
 
   $('#secBtn').onclick = () => openSheet(`
     <h3>الأبواب</h3>
-    <p class="small muted" style="margin:0 0 10px">أسماء الأبواب كما وردت في المصدر (بالإنجليزية) مع نطاق أرقام كل باب.</p>
+    <p class="small muted" style="margin:0 0 10px">أسماء الأبواب منقولة كما هي من عرض sunnah.com، ومعها نطاق أرقام كل باب.</p>
     ${b.sections.map(s => `<button class="setrow" style="width:100%;text-align:start" data-sec="${s.from}">
-      <span class="lbl">${fmt(s.from)} – ${fmt(s.to)}</span>
-      <span class="sub" style="direction:ltr">${esc(s.name || '')}</span></button>`).join('')}`);
+      <span class="lbl">${esc(s.ar || 'باب')}</span>
+      <span class="sub" style="direction:ltr;unicode-bidi:isolate">${fmt(s.from)} – ${fmt(s.to)}</span></button>`).join('')}`);
   $('#sheet').addEventListener('click', e => {
     const t = e.target.closest('[data-sec]');
     if (t) { closeSheet(); jumpTo(+t.dataset.sec, true); }
@@ -613,7 +626,8 @@ function viewAbout(seq, put) {
       <p style="margin:0 0 12px"><b>الكتب:</b> ${lib.books.map(b => esc(b.title) + ' (' + fmt(b.count) + ')').join(' · ')}.
       الإجمالي ${fmt(lib.total)} حديث.</p>
       <p style="margin:0 0 12px"><b>أسماء الكتب:</b> العناوين العربية المتعارف عليها للكتب، والأرقام كما في المصدر.
-      أسماء الأبواب تُعرض كما وردت في المصدر بالإنجليزية لأننا لا نترجم ولا نضيف من عندنا.</p>
+      <b>أسماء الأبواب</b> مأخوذة من عرض sunnah.com للكتاب نفسه، ونطاق أرقام كل باب من المصدر؛ وما لم نجد له اسمًا عربيًا
+      يظهر بالرقم فقط، ولا نترجم ولا نؤلّف عنوانًا.</p>
       <p style="margin:0"><b>ما لا نفعله:</b> لا نشرح، ولا نرجّح، ولا ننسخ نصًا من غير المصدر، ولا نولّد حديثًا.
       عندنا أن الحكم الشرعي يُسأل عنه أهل العلم.</p>
     </div>
