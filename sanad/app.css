@@ -639,3 +639,44 @@ main {
 .srclist .sd { margin-top: 4px; font-size: .82rem; line-height: 1.9; color: var(--ink-2); }
 .srclist .sl { margin-top: 8px; font-size: .74rem; line-height: 1.8; color: var(--muted); }
 .srclist .sl a { color: var(--accent); }
+
+/* ---------- filters ---------- */
+.fbar { display: flex; align-items: center; gap: 8px; padding: 10px 0 6px; flex-wrap: wrap; }
+.fbar .fcount { margin-inline-start: auto; font-size: .74rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.frail { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; scrollbar-width: none; }
+.frail::-webkit-scrollbar { display: none; }
+.fchip { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); font-size: .78rem; border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent); }
+.fchip .x { opacity: .7; font-size: .95rem; }
+.fgroup { margin-top: 16px; }
+.fgh { font-size: .78rem; font-weight: 600; color: var(--muted); margin-bottom: 8px; }
+.frow { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); margin-bottom: 6px; text-align: start; }
+.frow.on { border-color: var(--accent); background: var(--accent-soft); }
+.frow .fl { flex: 1; font-size: .88rem; }
+.frow .fc { font-size: .74rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.frow .fx { width: 20px; text-align: center; color: var(--accent); font-weight: 600; }
+.sinput.sm { height: 44px; margin-bottom: 8px; }
+
+/* ---------- listen ---------- */
+.listen { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; padding: 10px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+.lbtn { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); font-size: .82rem; color: var(--ink-2); background: var(--paper); }
+.lbtn svg { width: 17px; height: 17px; }
+.lbtn:active { transform: scale(.97); }
+.lbar { flex: 1; height: 4px; border-radius: 4px; background: var(--line-2); overflow: hidden; }
+.lbar i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 4px; transition: width .2s linear; }
+
+/* ---------- verify ---------- */
+.verifycard { display: block; margin: 8px 0 4px; padding: 16px; border-radius: 16px; background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent); }
+.verifycard .vc-t { font-size: 1rem; font-weight: 600; color: var(--accent-ink); }
+.verifycard .vc-s { margin-top: 4px; font-size: .8rem; line-height: 1.8; color: var(--accent-ink); opacity: .85; }
+.chkbox { width: 100%; padding: 14px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); font-family: var(--text); font-size: 1.1rem; line-height: 1.9; resize: vertical; outline: none; }
+.chkbox:focus { border-color: var(--accent); }
+.bksel { display: flex; gap: 6px; overflow-x: auto; margin-top: 8px; padding-bottom: 4px; scrollbar-width: none; }
+.bksel::-webkit-scrollbar { display: none; }
+.mic.on { color: var(--accent); }
+
+/* ---------- rijal entries ---------- */
+.rjentry { padding: 14px 16px; margin-bottom: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+.rjh { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.rjb { font-size: .84rem; font-weight: 600; color: var(--accent-ink); }
+.rjr { font-size: .72rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.rjentry p { margin: 0; font-family: var(--text); font-size: 1rem; line-height: 1.95; color: var(--ink); }

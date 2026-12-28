@@ -22,6 +22,10 @@ const I = {
   info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.4"/></svg>',
   down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M8 11l4 4 4-4"/><path d="M5 20h14"/></svg>',
   close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="5" width="3.6" height="14" rx="1"/><rect x="13.4" y="5" width="3.6" height="14" rx="1"/></svg>',
+  stop: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
+  mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0"/><path d="M12 18v3"/></svg>',
   up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V9"/><path d="M8 13l4-4 4 4"/><path d="M5 4h14"/></svg>',
   chain: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/><path d="M7.2 12h2.6M14.2 12h2.6"/></svg>'
 };
@@ -213,6 +217,8 @@ function renderBar(r) {
     bar.innerHTML = back + `<div class="bar-grow"><div class="bar-sub">${esc(b ? b.title : '')}</div>
       <div class="bar-title">حديث ${esc(r.m[2])}</div></div>
       <button class="iconbtn" id="setBtn" aria-label="الإعدادات">${I.gear}</button>`;
+  } else if (r.name === 'check') {
+    bar.innerHTML = back + `<div class="bar-grow"><div class="bar-title">تحقق من حديث</div></div>`;
   } else if (r.name === 'search') {
     bar.innerHTML = `<div class="bar-grow"><div class="bar-title">بحث</div></div>
       <button class="iconbtn" id="setBtn" aria-label="الإعدادات">${I.gear}</button>`;
@@ -253,6 +259,7 @@ function currentRoute() {
   if ((m = h.match(/^h\/([a-z]+)\/(\d+)$/))) return { name: 'hadith', m };
   if ((m = h.match(/^n\/(\d+)$/))) return { name: 'narrator', m };
   if ((m = h.match(/^net(?:\/(\d+))?$/))) return { name: 'net', m };
+  if (h === 'check') return { name: 'check', m: [''] };
   if (h === 'saved') return { name: 'saved', m: [''] };
   if (h === 'about') return { name: 'about', m: [''] };
   return { name: 'home', m: [''] };
@@ -261,6 +268,7 @@ function go(hash) { sessionStorage.setItem('sanad.used', '1'); location.hash = h
 
 async function render() {
   const seq = ++renderSeq;
+  if (typeof stopSpeech === 'function') stopSpeech();
   const r = currentRoute();
   sessionStorage.setItem('sanad.used', '1');
   renderBar(r);
@@ -291,6 +299,7 @@ async function render() {
   else if (r.name === 'saved') viewSaved(seq, put);
   else if (r.name === 'narrator') viewNarrator(seq, put, r.m[1]);
   else if (r.name === 'net') viewNet(seq, put, r.m[1] ? +r.m[1] : null);
+  else if (r.name === 'check') viewCheck(seq, put);
   else viewAbout(seq, put);
 }
 addEventListener('hashchange', render);
@@ -361,8 +370,10 @@ function hadithCard(b, rec) {
 async function viewBook(seq, put, id, sec) {
   const b = bookOf(id);
   if (!b) { put(`<div class="wrap"><div class="empty"><div class="big">كتاب غير موجود</div><a class="btn ghost" href="#/">المكتبة</a></div></div>`); return; }
-  let nums;
+  Fload(id);
+  let nums, fd = null;
   try { nums = await numbersOf(id); } catch (e) { nums = null; }
+  try { fd = await facets(id); } catch (e) { fd = null; }
   if (seq !== renderSeq) return;
 
   const dl = dlState();
@@ -379,13 +390,30 @@ async function viewBook(seq, put, id, sec) {
       <button class="chip ghost" id="dlBtn">${dl[id] ? 'محفوظ للقراءة بدون نت' : 'تحميل للقراءة بدون نت'}</button>
       ${chips}
     </div></div>
+    <div id="fbarSlot"></div>
     <div class="hlist" id="hlist"></div>
     <div class="sentinel" id="sentinel"></div>
   </div>`);
 
   const list = $('#hlist');
-  const state = { next: 0, done: false, busy: false, start: 0 };
+  const slot = $('#fbarSlot');
+  const state = { next: 0, done: false, busy: false, start: 0, filtered: null, page: 0 };
   let io = null;
+
+  async function drawBar(count) {
+    if (!slot) return;
+    if (Fcount()) { try { await narratorDir(); } catch (e) {} }
+    slot.innerHTML = filterBar(b, count);
+    const fo = $('#fOpen'); if (fo) fo.onclick = () => openFilterSheet(b, () => { Fsave(id); refresh(); });
+    const so = $('#sOpen'); if (so) so.onclick = () => openSortSheet(() => { Fsave(id); refresh(); });
+    const fc = $('#fClear'); if (fc) fc.onclick = () => { F.narrators.clear(); F.companions.clear(); F.grades.clear(); F.chapters.clear(); F.isnad = null; Fsave(id); refresh(); };
+    slot.querySelectorAll('[data-rm]').forEach(el => el.onclick = () => {
+      const [k, v] = el.dataset.rm.split(':');
+      if (k === 'isnad') F.isnad = null;
+      else F[k].delete(k === 'grades' || k === 'chapters' ? +v : +v);
+      Fsave(id); refresh();
+    });
+  }
 
   async function append() {
     if (state.busy || state.done || seq !== renderSeq) return;
@@ -405,24 +433,71 @@ async function viewBook(seq, put, id, sec) {
     fill();
   }
   function fill() {
-    if (state.done || seq !== renderSeq) return;
+    if (state.done || state.filtered || seq !== renderSeq) return;
     if (list.scrollHeight < window.innerHeight * 1.8) append();
   }
   function watch() {
     if (io) io.disconnect();
-    if (state.done) return;
+    if (state.done || state.filtered) return;
     const sentinel = $('#sentinel');
     if (!sentinel) return;
-    io = new IntersectionObserver(es => {
-      if (es.some(e => e.isIntersecting)) append();
-    }, { rootMargin: '600px 0px' });
+    io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) append(); }, { rootMargin: '600px 0px' });
     io.observe(sentinel);
+  }
+
+  async function appendFilteredPage() {
+    const numsList = state.filtered;
+    const slice = numsList.slice(state.page, state.page + 40);
+    state.page += slice.length;
+    if (!slice.length) return;
+    const byShard = new Map();
+    for (const n of slice) {
+      const i = nums.indexOf(n);
+      if (i < 0) continue;
+      const s = Math.floor(i / 100);
+      if (!byShard.has(s)) byShard.set(s, []);
+      byShard.get(s).push(n);
+    }
+    const recs = new Map();
+    for (const [s, ns] of byShard) {
+      try {
+        const sh = await shardOf(id, s);
+        for (const rec of sh) recs.set(rec.n, rec);
+      } catch (e) {}
+    }
+    if (seq !== renderSeq) return;
+    const html = slice.map(n => recs.get(n)).filter(Boolean).map(rec => hadithCard(b, rec)).join('');
+    list.insertAdjacentHTML('beforeend', html || '<div class="empty">لا نتائج بهذه التصفية.</div>');
+  }
+
+  async function refresh() {
+    if (!fd) return;
+    if (!Fcount() && F.sort === 'n') {
+      state.filtered = null; state.done = false; state.next = 0;
+      list.innerHTML = '';
+      drawBar(b.count);
+      await append(); watch();
+      return;
+    }
+    const idxs = fSort(fMatch(fd.f, fd.ch, fd.nums, F), fd.f, fd.ch, fd.nums, F.sort);
+    state.filtered = idxs.map(i => fd.nums[i]);
+    state.page = 0; state.done = true;
+    list.innerHTML = '';
+    drawBar(state.filtered.length);
+    if (!state.filtered.length) { list.innerHTML = '<div class="empty"><div class="big">لا أحاديث بهذه التصفية</div><p>جرّب رفع أحد الشروط.</p></div>'; return; }
+    await appendFilteredPage();
+    if (state.filtered.length > state.page) {
+      list.insertAdjacentHTML('beforeend', '<div style="text-align:center;margin:14px 0"><button class="btn ghost" id="moreF" style="max-width:220px;margin:0 auto">المزيد</button></div>');
+      const m = $('#moreF'); if (m) m.onclick = async () => { m.remove(); await appendFilteredPage(); if (state.filtered.length > state.page) m2(); };
+      const m2 = () => { list.insertAdjacentHTML('beforeend', '<div style="text-align:center;margin:14px 0"><button class="btn ghost" id="moreF2" style="max-width:220px;margin:0 auto">المزيد</button></div>'); const mm = $('#moreF2'); if (mm) { mm.id = 'moreF'; mm.onclick = async () => { mm.remove(); await appendFilteredPage(); if (state.filtered.length > state.page) m2(); }; } };
+    }
   }
 
   async function jumpTo(number, smooth) {
     if (!nums) return;
     let idx = nums.indexOf(number);
     if (idx < 0) { toast('الرقم غير موجود في هذا الكتاب'); return; }
+    if (Fcount() || F.sort !== 'n') { toast('امسح التصفية للانتقال بالرقم'); return; }
     const shard = Math.floor(idx / 100);
     if (shard >= state.start && shard < state.next) {
       const el = list.querySelector(`[data-n="${number}"]`);
@@ -466,9 +541,7 @@ async function viewBook(seq, put, id, sec) {
     jumpTo(+c.dataset.from, true);
   });
 
-  await append();
-  if (sec) jumpTo(sec, false);
-  watch();
+  await refresh();
 }
 
 async function downloadBook(b) {
@@ -548,6 +621,7 @@ async function viewHadith(seq, put, id, n) {
       <div class="matn">${matn ? withSaw(esc(matn)) : '<span class="muted" style="font-family:var(--ui);font-size:.9rem;line-height:1.9">لا يوجد نص لهذا الحديث في المصدر — الرقم موجود في فهرسه دون متن منقول.</span>'}</div>
       ${isnad ? `<div class="splitnote">${I.info}<span>الفصل بين الإسناد والمتن آلي، والنص كامل كما ورد في المصدر دون حذف أو تعديل.</span></div>` : ''}
     </article>
+    ${listenBar()}
     <div id="chainSlot"></div>
     <div class="grades">
       <h3>أحكام المحدثين كما وردت في المصدر</h3>
@@ -568,9 +642,11 @@ async function viewHadith(seq, put, id, n) {
     </div>
   </div>`);
 
+  wireListen(matn || '');
   (async () => {
     try {
       const ch = await chainFor(b.id, n);
+      if (ch) S.lastChain = ch.slice(1);
       if (seq !== renderSeq || !ch) return;
       await narratorDir();
       if (seq !== renderSeq) return;
@@ -676,9 +752,17 @@ function viewAbout(seq, put) {
         وما لم نجد له اسمًا عربيًا يظهر بالرقم فقط، ولا نترجم ولا نؤلّف عنوانًا.</div>
         <div class="sl"><a href="https://sunnah.com/" target="_blank" rel="noopener">sunnah.com</a></div>
       </li>
-      <li class="pending">
-        <div class="sn">كتب الرواة من الشاملة</div>
-        <div class="sd">تُضاف عند نشرها، ويُذكر مع كل كتاب طبعته. لا نضع هنا كتابًا لم يدخل التطبيق بعد.</div>
+      <li>
+        <div class="sn">كتب الرجال</div>
+        <div class="sd">نصوص تراجم الرواة كما وردت في هذه الكتب، مع موضع كل ترجمة. تُعرض فقط للرواة الذين لهم ترجمة فيها، والتغطية تختلف من كتاب إلى آخر وليست كاملة.</div>
+        <div class="sl" style="line-height:2">
+          تقريب التهذيب — ابن حجر العسقلاني (ت 852هـ)، تحقيق محمد عوامة، دار الرشيد، سوريا، الطبعة الأولى.<br>
+          الكاشف — الذهبي (ت 748هـ)، تحقيق محمد عوامة وأحمد محمد نمر الخطيب، دار القبلة للثقافة الإسلامية ومؤسسة علوم القرآن، جدة، الطبعة الأولى 1413هـ.<br>
+          تهذيب التهذيب — ابن حجر (ت 852هـ)، باعتناء إبراهيم الزيبق وعادل مرشد، مؤسسة الرسالة، بيروت، الطبعة الأولى 1435هـ/2014م، 4 أجزاء.<br>
+          ميزان الاعتدال — الذهبي (ت 748هـ)، تحقيق علي محمد البجاوي، دار المعرفة، بيروت، الطبعة الأولى 1382هـ/1963م، 4 أجزاء.<br>
+          الجرح والتعديل — ابن أبي حاتم الرازي (ت 327هـ)، مطبعة مجلس دائرة المعارف العثمانية، حيدر آباد الدكن، الطبعة الأولى 1371هـ/1952م.<br>
+          الثقات — ابن حبان (ت 354هـ)، بإعانة وزارة المعارف الهندية، مراقبة د. محمد عبد المعيد خان، دائرة المعارف العثمانية.
+        </div>
       </li>
     </ul>
 
@@ -917,21 +1001,63 @@ function highlight(pv, toks) {
 async function viewSearch(seq, put, q) {
   const total = S.lib.total;
   put(`<div class="wrap">
-    <div class="searchbar"><div class="sinput">${I.search}
-      <input id="q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off"
-        placeholder="ابحث في ${fmt(total)} حديث…" value="${esc(q)}" aria-label="بحث">
-      <button class="clr" id="clr" aria-label="مسح" ${q ? '' : 'hidden'}>${I.close}</button>
-    </div></div>
+    <div class="searchbar">
+      <div class="sinput">${I.search}
+        <input id="q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off"
+          placeholder="ابحث في ${fmt(total)} حديث…" value="${esc(q)}" aria-label="بحث">
+        <button class="clr" id="clr" aria-label="مسح" ${q ? '' : 'hidden'}>${I.close}</button>
+        <button class="clr mic" id="mic" aria-label="بحث بالصوت" hidden>${I.mic}</button>
+      </div>
+      <div class="bksel" id="bksel"></div>
+    </div>
     <div id="results"></div>
   </div>`);
   const input = $('#q'), box = $('#results');
   const clr = $('#clr');
+  const mic = $('#mic');
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (SR && mic) {
+    mic.hidden = false;
+    mic.onclick = () => {
+      let rec;
+      try { rec = new SR(); } catch (e) { toast('البحث الصوتي غير متاح'); return; }
+      rec.lang = 'ar-EG'; rec.interimResults = false; rec.maxAlternatives = 1;
+      mic.classList.add('on');
+      rec.onresult = ev => { const t = ev.results[0][0].transcript; input.value = t; clr.hidden = false; doSearch(t); };
+      rec.onerror = ev => {
+        mic.classList.remove('on');
+        if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') toast('لم يُسمح باستخدام الميكروفون');
+        else if (ev.error === 'no-speech') toast('لم أسمع شيئًا — جرّب مرة أخرى');
+        else toast('تعذر البحث الصوتي');
+      };
+      rec.onend = () => mic.classList.remove('on');
+      try { rec.start(); } catch (e) { toast('البحث الصوتي غير متاح الآن'); }
+    };
+  }
+  const bksel = $('#bksel');
+  const drawBooks = (sel) => {
+    bksel.innerHTML = `<button class="chip" data-bk="">كل الكتب</button>` +
+      S.lib.books.map(b => `<button class="chip" data-bk="${b.id}" ${sel === b.id ? 'aria-pressed="true"' : ''}>${esc(b.title)}</button>`).join('');
+    bksel.querySelectorAll('[data-bk]').forEach(el => el.onclick = () => { S.searchBook = el.dataset.bk || null; drawBooks(S.searchBook); doSearch(input.value); });
+  };
+  drawBooks(S.searchBook || '');
+  if (!SR) {
+    const note = document.createElement('p');
+    note.className = 'small muted';
+    note.style.cssText = 'margin:6px 2px 0';
+    note.textContent = 'البحث الصوتي غير متاح في هذا المتصفح.';
+    $('.searchbar').appendChild(note);
+  }
   let t;
   const doSearch = async val => {
     const query = val.trim();
     clr.hidden = !query;
     if (query.length < 2) {
-      box.innerHTML = `<div class="empty"><div class="big">ابحث بكلمة من الحديث</div>
+      box.innerHTML = `<a class="verifycard" href="#/check">
+        <div class="vc-t">تحقق من حديث</div>
+        <div class="vc-s">الصق نصًا أو صيغة وصلتك، ونعرض أقرب حديث في المكتبة بدرجته ومرجعه.</div>
+      </a>
+      <div class="empty"><div class="big">ابحث بكلمة من الحديث</div>
         <p>مثال: النية · بر الوالدين · صلاة الليل · الصدق</p></div>`;
       return;
     }
@@ -950,7 +1076,9 @@ async function viewSearch(seq, put, q) {
     }
     if (seq !== renderSeq) return;
     const { toks, hits } = runQuery(query);
-    const list = Array.from(hits.entries()).sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, 40);
+    let list = Array.from(hits.entries()).sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+    if (S.searchBook) list = list.filter(([gid]) => { const L = locate(gid); return L && L.book === S.searchBook; });
+    list = list.slice(0, 40);
     if (!list.length) {
       box.innerHTML = `<div class="empty"><div class="big">لا نتائج</div><p>جرّب كلمة واحدة أقصر، أو صيغة أخرى.</p></div>`;
       return;
@@ -997,12 +1125,7 @@ addEventListener('beforeinstallprompt', e => {
 addEventListener('online', () => toast('عاد الاتصال'));
 addEventListener('offline', () => toast('أنت بدون اتصال — الكتب المحملة تعمل'));
 
-(function boot() {
-  applyTheme();
-  if (!location.hash) history.replaceState(null, '', '#/');
-  render();
-  registerSW();
-})();
+/* boot runs at the end of the file, after every module-level binding is ready */
 
 /* ---------------- isnad chains & narrators ---------------- */
 const PH = { 30000: 'موضع انقطاع', 30001: 'موضع تعليق', 30002: 'موضع إرسال', 1131: 'اسم مبهم' };
@@ -1048,6 +1171,14 @@ async function kgEntry(id) {
   return obj[String(id)] || null;
 }
 async function narrator(id) { const e = await kgEntry(id); return e ? e.r : null; }
+const RJ = { books: [['taqrib', 'تقريب التهذيب'], ['kashif', 'الكاشف'], ['tahdhib', 'تهذيب التهذيب'], ['mizan', 'ميزان الاعتدال'], ['jarh', 'الجرح والتعديل'], ['thiqat', 'الثقات']], cache: new Map() };
+async function rijal(id) {
+  const n = +id;
+  const b = String(n % 31).padStart(2, '0');
+  if (!RJ.cache.has(b)) RJ.cache.set(b, getJSON(`data/r/${b}.json`).catch(() => ({})));
+  const obj = await RJ.cache.get(b);
+  return obj[String(id)] || null;
+}
 async function narHadiths(id) { const e = await kgEntry(id); return (e && e.h) || []; }
 async function narEdges(id) { const e = await kgEntry(id); return (e && e.e) || {}; }
 
@@ -1119,12 +1250,39 @@ async function viewNarrator(seq, put, id) {
       <div><b>${fmt(students)}</b><span>تلميذًا</span></div>
     </div>
     ${quotes ? `<div class="section-h"><h2>أقوال النقاد</h2></div><div class="quotes">${quotes}</div>` : ''}
+    <div class="section-h"><h2>في كتب الرجال</h2></div>
+    <div id="rijalBox"><div class="sk sk-card" style="height:80px"></div></div>
     ${isPh ? '' : `<div class="section-h"><h2>في الشبكة</h2></div>
     <a class="btn ghost" href="#/net/${id}">اعرض شبكته</a>`}
     ${hadiths.length ? `<div class="section-h"><h2>أحاديثه</h2><span class="hint">${fmt(hadiths.length)} حديثًا</span></div>
       <div class="hrows">${rows}</div>${hadiths.length > 30 ? '<p class="small muted center">أول ٣٠ حديثًا</p>' : ''}` : ''}
     <p class="credit">بيانات الرواة من «الجامع — Hadith Knowledge Graph» · رخصة CC BY 4.0</p>
   </div>`);
+
+  (async () => {
+    try {
+      const rj = await rijal(id);
+      if (seq !== renderSeq) return;
+      const box = $('#rijalBox');
+      if (!box) return;
+      if (!rj || !Object.keys(rj).length) {
+        box.innerHTML = '<div class="note">لا يوجد لهذا الراوي نص في كتب الرجال المضافة.</div>';
+        return;
+      }
+      const shown = RJ.books.filter(([k]) => rj[k]);
+      box.innerHTML = shown.map(([k, label]) => {
+        const e = rj[k] || {};
+        return `<article class="rjentry">
+          <div class="rjh"><span class="rjb">${esc(label)}</span>${e.ref ? `<span class="rjr">${esc(e.ref)}</span>` : ''}</div>
+          <p>${esc(e.text || '')}</p>
+        </article>`;
+      }).join('') +
+        `<p class="credit">المعروض: ${shown.map(([, l]) => esc(l)).join('، ')} — النص منقول كما هو من هذه الطبعات، لا مُلخَّص، والتغطية ليست كاملة. الاعتمادات الكاملة في «عن سند».</p>`;
+    } catch (err) {
+      const box = $('#rijalBox');
+      if (box) box.innerHTML = '<div class="note">تعذر تحميل نصوص كتب الرجال.</div>';
+    }
+  })();
 }
 
 /* ---------------- narrator network ---------------- */
@@ -1245,3 +1403,391 @@ async function viewNet(seq, put, id) {
   if (input) input.addEventListener('input', () => { clearTimeout(input._t); input._t = setTimeout(() => renderList(input.value.trim()), 200); });
   if (id) drawCenter(+id); else renderList('');
 }
+
+/* Arabic rendering of the grade terms exactly as the source records them.
+   This translates the term only — it never re-grades, and the original string
+   always stays visible beside it. Strings not listed here keep their source
+   form alone, with no invented Arabic. */
+const GRADE_AR = {
+  'Sahih': 'صحيح',
+  'Daif': 'ضعيف',
+  'Hasan': 'حسن',
+  'Hasan Sahih': 'حسن صحيح',
+  'Sahih - Agreed Upon': 'صحيح متفق عليه',
+  'Isnaad Hasan': 'إسناده حسن',
+  'Isnaad Sahih': 'إسناده صحيح',
+  'Sahih Lighairihi': 'صحيح لغيره',
+  'Mauquf Sahih': 'موقوف صحيح',
+  'Sahih Isnaad': 'إسناده صحيح',
+  'Daif Isnaad': 'إسناده ضعيف',
+  'Sanad Daif': 'إسناده ضعيف',
+  'Very Daif': 'ضعيف جدًا',
+  'Very Daif Isnaad': 'إسناده ضعيف جدًا',
+  'Maqtu Sahih': 'مقطوع صحيح',
+  'Mauquf Daif': 'موقوف ضعيف',
+  'Mauquf Hasan': 'موقوف حسن',
+  'Hasan Lighairihi': 'حسن لغيره',
+  'Shadh': 'شاذ',
+  'Munkar': 'منكر',
+  'Daif Munkar': 'ضعيف منكر',
+  'Sahih Hadith': 'حديث صحيح',
+  'Hasan Isnaad': 'إسناده حسن',
+  'Maqtu Daif': 'مقطوع ضعيف',
+  'Daif Maqtu': 'ضعيف مقطوع',
+  'Sahih Maqtu': 'صحيح مقطوع',
+  'Hasan Maqtu': 'حسن مقطوع',
+  'Maqtu': 'مقطوع',
+  'Mawdu': 'موضوع',
+  'Sahih Isnaad Maqtu': 'إسناده صحيح مقطوع',
+  'Sahih Isnaad Mauquf': 'إسناده صحيح موقوف',
+  'Sahih Mutawatir': 'صحيح متواتر',
+  'Hasan Sahih Isnaad': 'إسناده حسن صحيح',
+  'Daif Isnaad Maqtu': 'إسناده ضعيف مقطوع'
+};
+function gradeLabel(s) {
+  const ar = GRADE_AR[s];
+  return ar ? `${ar} (${s})` : s;
+}
+
+/* ---------------- filter & sort ---------------- */
+const F = { book: null, narrators: new Set(), companions: new Set(), grades: new Set(), chapters: new Set(), isnad: null, sort: 'n' };
+const Fac = { cache: new Map(), grades: null, chains: new Map(), nums: new Map() };
+
+function Fkey(b) { return 'sanad.f.' + b; }
+function Fload(b) {
+  try {
+    const raw = sessionStorage.getItem(Fkey(b));
+    if (raw) {
+      const o = JSON.parse(raw);
+      F.narrators = new Set(o.n || []); F.companions = new Set(o.c || []);
+      F.grades = new Set(o.g || []); F.chapters = new Set(o.s || []);
+      F.isnad = o.i || null; F.sort = o.t || 'n';
+      return;
+    }
+  } catch (e) {}
+  F.narrators = new Set(); F.companions = new Set(); F.grades = new Set(); F.chapters = new Set(); F.isnad = null; F.sort = 'n';
+}
+function Fsave(b) {
+  try {
+    sessionStorage.setItem(Fkey(b), JSON.stringify({
+      n: [...F.narrators], c: [...F.companions], g: [...F.grades], s: [...F.chapters], i: F.isnad, t: F.sort
+    }));
+  } catch (e) {}
+}
+function Fcount() { return F.narrators.size + F.companions.size + F.grades.size + F.chapters.size + (F.isnad ? 1 : 0); }
+
+async function facets(b) {
+  if (!Fac.cache.has(b)) Fac.cache.set(b, getJSON(`data/f/${b}.json`));
+  const f = await Fac.cache.get(b);
+  if (!Fac.grades) Fac.grades = await getJSON('data/f/grades.json');
+  if (!Fac.chains.has(b)) Fac.chains.set(b, getJSON(`data/c/${b}.json`).catch(() => ({})));
+  const ch = await Fac.chains.get(b);
+  if (!Fac.nums.has(b)) Fac.nums.set(b, await numbersOf(b));
+  return { f, ch, nums: Fac.nums.get(b), gr: Fac.grades };
+}
+
+function fMatch(f, ch, nums, o) {
+  const out = [];
+  const wantNar = o.narrators ? [...o.narrators] : [];
+  for (let i = 0; i < f.h.length; i++) {
+    if (o.grades && o.grades.size && !f.h[i].some(g => o.grades.has(g))) continue;
+    if (o.chapters && o.chapters.size && !o.chapters.has(f.s[i])) continue;
+    if (o.companions && o.companions.size && !o.companions.has(f.k[i])) continue;
+    if (o.isnad === 'yes' && !f.c[i]) continue;
+    if (o.isnad === 'no' && f.c[i]) continue;
+    if (wantNar.length) {
+      const c = ch[String(nums[i])] || [];
+      let ok = true;
+      for (const nid of wantNar) if (c.indexOf(nid) < 0) { ok = false; break; }
+      if (!ok) continue;
+    }
+    out.push(i);
+  }
+  return out;
+}
+const fSort = (list, f, ch, nums, mode) => {
+  const L = list.slice();
+  if (mode === 'len') L.sort((a, b) => f.c[b] - f.c[a] || nums[a] - nums[b]);
+  else if (mode === 'grade') L.sort((a, b) => {
+    const ga = f.h[a].length ? Fac.grades[f.h[a][0]] : 'zzz';
+    const gb = f.h[b].length ? Fac.grades[f.h[b][0]] : 'zzz';
+    return ga.localeCompare(gb, 'ar') || nums[a] - nums[b];
+  });
+  else if (mode === 'common' && S.lastChain && S.lastChain.length) {
+    const set = new Set(S.lastChain);
+    const score = i => (ch[String(nums[i])] || []).filter(x => set.has(x)).length;
+    L.sort((a, b) => score(b) - score(a) || nums[a] - nums[b]);
+  } else L.sort((a, b) => nums[a] - nums[b]);
+  return L;
+};
+
+function filterBar(b, resCount) {
+  const n = Fcount();
+  const chips = [];
+  F.narrators.forEach(id => chips.push(`<button class="fchip" data-rm="narrators:${id}">${esc(narName(id))}<span class="x">×</span></button>`));
+  F.companions.forEach(id => chips.push(`<button class="fchip" data-rm="companions:${id}">صحابي: ${esc(narName(id))}<span class="x">×</span></button>`));
+  F.grades.forEach(g => chips.push(`<button class="fchip" data-rm="grades:${g}">${esc(gradeLabel(Fac.grades ? Fac.grades[g] : String(g)))}<span class="x">×</span></button>`));
+  F.chapters.forEach(s => chips.push(`<button class="fchip" data-rm="chapters:${s}">${esc(b.sections[s]?.ar || 'باب ' + (s + 1))}<span class="x">×</span></button>`));
+  if (F.isnad) chips.push(`<button class="fchip" data-rm="isnad">${F.isnad === 'yes' ? 'له سند' : 'بلا سند'}<span class="x">×</span></button>`);
+  const sortLabel = { n: 'رقم الحديث', len: 'طول السند', common: 'مشترك مع آخر راوٍ', grade: 'الدرجة' }[F.sort];
+  return `<div class="fbar">
+    <button class="chip" id="fOpen">تصفية${n ? ' · ' + n : ''}</button>
+    <button class="chip" id="sOpen">ترتيب: ${sortLabel}</button>
+    ${n ? '<button class="chip ghost" id="fClear">مسح</button>' : ''}
+    <span class="fcount">${fmt(resCount)} حديث</span>
+  </div>
+  ${chips.length ? `<div class="frail">${chips.join('')}</div>` : ''}`;
+}
+
+async function openFilterSheet(b, onChange) {
+  try { await narratorDir(); } catch (e) {}
+  const { f, ch, nums } = await facets(b.id);
+  const base = F;
+  const count = patch => fMatch(f, ch, nums, Object.assign({}, base, patch)).length;
+
+  const companionCounts = new Map();
+  f.k.forEach(id => { if (id) companionCounts.set(id, (companionCounts.get(id) || 0) + 1); });
+  const comps = [...companionCounts.entries()].sort((a, b) => b[1] - a[1]);
+
+  const gradeCounts = new Map();
+  f.h.forEach(list => list.forEach(g => gradeCounts.set(g, (gradeCounts.get(g) || 0) + 1)));
+  const grades = [...gradeCounts.entries()].sort((a, b) => b[1] - a[1]);
+
+  const chapCounts = new Map();
+  f.s.forEach(s => { if (s >= 0) chapCounts.set(s, (chapCounts.get(s) || 0) + 1); });
+
+  const narCounts = new Map();
+  Object.values(ch).forEach(c => { for (const id of c.slice(1)) narCounts.set(id, (narCounts.get(id) || 0) + 1); });
+
+  const row = (label, active, cnt, attr) =>
+    `<button class="frow${active ? ' on' : ''}" ${attr}>
+      <span class="fl">${label}</span>
+      <span class="fc">${fmt(cnt)}</span>
+      <span class="fx">${active ? '✓' : '+'}</span>
+    </button>`;
+
+  const build = (q) => {
+    const withN = (k) => new Set([...(F[k] || [])]);
+    const cntN = (id) => { const s = new Set(F.narrators); s.add(id); return count({ narrators: s }); };
+    const cntC = (id) => { const s = new Set(F.companions); s.add(id); return count({ companions: s }); };
+    const cntG = (g) => count({ grades: new Set([g]) });
+    const cntS = (i) => { const s = new Set(F.chapters); s.add(i); return count({ chapters: s }); };
+
+    let narList = [...narCounts.entries()].sort((a, b) => b[1] - a[1]);
+    if (q) {
+      const nq = normalize(q);
+      narList = narList.filter(([id]) => normalize(narName(id)).includes(nq));
+    }
+    narList = narList.slice(0, q ? 25 : 10);
+
+    return `
+      <h3>تصفية «${esc(b.title)}»</h3>
+      <p class="small muted" style="margin:0 0 10px">العدد بجانب كل خيار هو عدد الأحاديث التي ستبقى لو اخترته مع بقية التصفية الحالية.</p>
+
+      <div class="fgroup"><div class="fgh">الراوي</div>
+        <div class="sinput sm">${I.search}<input id="fq" placeholder="ابحث باسم راوٍ داخل الكتاب…" value="${esc(q || '')}"></div>
+        ${narList.map(([id, c]) => row(esc(narName(id)), F.narrators.has(id), cntN(id), `data-fn="${id}"`)).join('')}
+      </div>
+
+      <div class="fgroup"><div class="fgh">الصحابي</div>
+        ${comps.slice(0, 12).map(([id, c]) => row(esc(narName(id)), F.companions.has(id), cntC(id), `data-fc="${id}"`)).join('') || '<p class="small muted">لا توجد أسانيد لهذا الكتاب.</p>'}
+      </div>
+
+      <div class="fgroup"><div class="fgh">الدرجة كما في المصدر</div>
+        ${grades.length ? grades.slice(0, 12).map(([g, c]) => row(esc(gradeLabel(Fac.grades[g])), F.grades.has(g), cntG(g), `data-fg="${g}"`)).join('')
+          : '<p class="small muted">لا أحكام منقولة لهذا الكتاب في المصدر.</p>'}
+      </div>
+
+      <div class="fgroup"><div class="fgh">الباب</div>
+        ${[...chapCounts.entries()].slice(0, 20).map(([i, c]) => row(esc(b.sections[i]?.ar || ('باب ' + (i + 1))), F.chapters.has(i), cntS(i), `data-fs="${i}"`)).join('')}
+      </div>
+
+      <div class="fgroup"><div class="fgh">الإسناد</div>
+        ${row('له سند محقق', F.isnad === 'yes', count({ isnad: 'yes' }), 'data-fi="yes"')}
+        ${row('بلا سند', F.isnad === 'no', count({ isnad: 'no' }), 'data-fi="no"')}
+      </div>
+
+      <div style="display:flex;gap:8px;margin-top:14px">
+        <button class="btn" id="fApply">أظهر النتائج</button>
+        <button class="btn ghost" id="fReset" style="max-width:120px">مسح</button>
+      </div>`;
+  };
+
+  openSheet(build(''));
+  const body = $('#sheet-body');
+  const refresh = () => { body.innerHTML = build(body.querySelector('#fq')?.value || ''); bind(); };
+  const bind = () => {
+    const q = body.querySelector('#fq');
+    if (q) {
+      q.addEventListener('input', () => { clearTimeout(q._t); q._t = setTimeout(() => { body.innerHTML = build(q.value.trim()); bind(); const nq = body.querySelector('#fq'); if (nq) { nq.focus(); nq.setSelectionRange(nq.value.length, nq.value.length); } }, 220); });
+    }
+    body.querySelectorAll('[data-fn]').forEach(el => el.onclick = () => { const id = +el.dataset.fn; F.narrators.has(id) ? F.narrators.delete(id) : F.narrators.add(id); refresh(); });
+    body.querySelectorAll('[data-fc]').forEach(el => el.onclick = () => { const id = +el.dataset.fc; F.companions.has(id) ? F.companions.delete(id) : F.companions.add(id); refresh(); });
+    body.querySelectorAll('[data-fg]').forEach(el => el.onclick = () => {
+      const g = +el.dataset.fg;
+      const wasOnly = F.grades.size === 1 && F.grades.has(g);
+      F.grades.clear();
+      if (!wasOnly) F.grades.add(g);
+      refresh();
+    });
+    body.querySelectorAll('[data-fs]').forEach(el => el.onclick = () => { const i = +el.dataset.fs; F.chapters.has(i) ? F.chapters.delete(i) : F.chapters.add(i); refresh(); });
+    body.querySelectorAll('[data-fi]').forEach(el => el.onclick = () => { const v = el.dataset.fi; F.isnad = F.isnad === v ? null : v; refresh(); });
+    const ap = body.querySelector('#fApply'); if (ap) ap.onclick = () => { closeSheet(); onChange(); };
+    const rs = body.querySelector('#fReset'); if (rs) rs.onclick = () => { F.narrators.clear(); F.companions.clear(); F.grades.clear(); F.chapters.clear(); F.isnad = null; refresh(); };
+  };
+  bind();
+}
+
+function openSortSheet(onChange) {
+  const opts = [['n', 'رقم الحديث'], ['len', 'طول السند'], ['common', 'عدد الرواة المشتركين مع آخر راوٍ فتحته'], ['grade', 'الدرجة كما في المصدر (تجميع أبجدي، ليس ترتيبًا للفضل)']];
+  openSheet(`<h3>الترتيب</h3>
+    ${opts.map(([v, l]) => `<button class="setrow" style="width:100%;text-align:start" data-sort="${v}">
+      <span class="lbl">${l}</span><span class="sub">${F.sort === v ? '✓' : ''}</span></button>`).join('')}`);
+  $('#sheet-body').addEventListener('click', e => {
+    const b = e.target.closest('[data-sort]');
+    if (b) { F.sort = b.dataset.sort; closeSheet(); onChange(); }
+  });
+}
+
+/* ---------------- speech: listen ---------------- */
+const SP = { utter: null, playing: false, paused: false, rate: 1, text: '', bar: null, btn: null, stopBtn: null };
+
+function arVoice() {
+  if (!('speechSynthesis' in window)) return null;
+  const vs = speechSynthesis.getVoices() || [];
+  const ar = vs.filter(v => /^ar/i.test(v.lang));
+  if (!ar.length) return null;
+  return ar.find(v => /ar-EG/i.test(v.lang)) || ar.find(v => /ar-SA/i.test(v.lang)) || ar[0];
+}
+function stopSpeech() {
+  try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (e) {}
+  SP.playing = false; SP.paused = false;
+  if (SP.btn) SP.btn.innerHTML = I.play + ' استمع';
+  if (SP.bar) SP.bar.style.width = '0%';
+}
+function listenBar() {
+  if (!('speechSynthesis' in window)) return '';
+  return `<div class="listen">
+    <button class="lbtn" id="spPlay">${I.play} استمع</button>
+    <button class="lbtn" id="spStop" aria-label="إيقاف">${I.stop}</button>
+    <button class="lbtn" id="spRate">١٫٠×</button>
+    <div class="lbar"><i id="spBar"></i></div>
+  </div>
+  <p class="credit" style="margin-top:6px">الصوت من محرّك النطق في هاتفك؛ إن لم يعجبك نطقه غيّره من إعدادات النظام.</p>`;
+}
+function wireListen(text) {
+  const play = $('#spPlay'), stop = $('#spStop'), rate = $('#spRate');
+  if (!play) return;
+  SP.text = text; SP.bar = $('#spBar'); SP.btn = play; SP.stopBtn = stop;
+  const rates = [1, 1.25, 1.5, 0.8];
+  const labels = ['١٫٠×', '١٫٢٥×', '١٫٥×', '٠٫٨×'];
+  let ri = 0;
+  rate.onclick = () => { ri = (ri + 1) % rates.length; SP.rate = rates[ri]; rate.textContent = labels[ri]; if (SP.playing) { stopSpeech(); start(); } };
+  const start = () => {
+    if (!SP.text) return;
+    stopSpeech();
+    const u = new SpeechSynthesisUtterance(SP.text);
+    u.lang = 'ar-EG';
+    const v = arVoice(); if (v) u.voice = v;
+    u.rate = SP.rate;
+    u.onboundary = e => {
+      if (e.charIndex != null && SP.bar) SP.bar.style.width = Math.min(100, Math.round(e.charIndex / SP.text.length * 100)) + '%';
+    };
+    u.onend = () => { SP.playing = false; SP.btn.innerHTML = I.play + ' استمع'; if (SP.bar) SP.bar.style.width = '100%'; };
+    u.onerror = () => { SP.playing = false; SP.btn.innerHTML = I.play + ' استمع'; };
+    SP.utter = u; SP.playing = true;
+    SP.btn.innerHTML = I.pause + ' إيقاف مؤقت';
+    try { speechSynthesis.speak(u); } catch (e) { toast('تعذر تشغيل الصوت'); }
+  };
+  play.onclick = () => {
+    if (!SP.playing) return start();
+    if (SP.paused) { speechSynthesis.resume(); SP.paused = false; play.innerHTML = I.pause + ' إيقاف مؤقت'; }
+    else { speechSynthesis.pause(); SP.paused = true; play.innerHTML = I.play + ' متابعة'; }
+  };
+  stop.onclick = () => { stopSpeech(); };
+  if ('speechSynthesis' in window && !speechSynthesis.getVoices().length) {
+    speechSynthesis.onvoiceschanged = () => {};
+  }
+}
+
+/* ---------------- verify ---------------- */
+function containment(hay, toks) {
+  const set = new Set(hay.split(' '));
+  let hit = 0;
+  for (const t of toks) if (set.has(t)) hit++;
+  return hit / toks.length;
+}
+async function verifyText(text) {
+  await ensureIndex();
+  const toks = [...new Set(normalize(text).split(' ').filter(w => w.length >= 3))];
+  if (toks.length < 3) return { short: true };
+  const counts = toks.map(t => {
+    let i = dictLower(t), n = 0;
+    const { words } = S.search.blob;
+    while (i < words.length && words[i].startsWith(t) && n < 50) { n += postingsOf(i).length; i++; }
+    return { t, n };
+  });
+  counts.sort((a, b) => a.n - b.n);
+  const use = counts.slice(0, 5).filter(x => x.n > 0);
+  if (!use.length) return { none: true };
+  const hits = new Map();
+  for (const { t } of use) for (const g of tokenHits(t, 400000).keys()) hits.set(g, (hits.get(g) || 0) + 1);
+  const cands = [...hits.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
+  const out = [];
+  for (const [gid] of cands) {
+    const L = locate(gid); if (!L) continue;
+    const b = bookOf(L.book); if (!b) continue;
+    try {
+      const f = await findHadith(b, L.n); if (!f || !f.rec.t) continue;
+      out.push({ b, n: L.n, rec: f.rec, score: containment(normalize(f.rec.t), toks) });
+    } catch (e) {}
+  }
+  out.sort((a, b) => b.score - a.score);
+  return { results: out.filter(r => r.score >= 0.5).slice(0, 3), best: out[0] || null };
+}
+
+async function viewCheck(seq, put) {
+  put(`<div class="wrap">
+    <div class="book-head"><h1>تحقق من حديث</h1>
+      <div class="meta">الصق نصًا أو جزءًا من حديث، أو صيغة وصلتك، ونعرض أقرب ما في المكتبة.</div></div>
+    <textarea id="chk" class="chkbox" rows="5" placeholder="الصق النص هنا…"></textarea>
+    <button class="btn" id="chkGo" style="margin-top:10px">ابحث عن أقرب حديث</button>
+    <div id="chkOut"></div>
+  </div>`);
+  const ta = $('#chk'), out = $('#chkOut');
+  $('#chkGo').onclick = async () => {
+    const text = ta.value.trim();
+    if (text.length < 8) { out.innerHTML = '<div class="note">النص قصير جدًا — الصق جملة كاملة.</div>'; return; }
+    out.innerHTML = `<div class="progress"><span id="pgt">نجهّز فهرس البحث…</span><div class="bar2"><i id="pgi" style="width:2%"></i></div></div>`;
+    try {
+      await ensureIndex(p => { const t = $('#pgt'), b2 = $('#pgi'); if (t) t.textContent = 'نجهّز فهرس البحث… ' + p + '٪'; if (b2) b2.style.width = Math.max(2, p) + '%'; });
+    } catch (e) { out.innerHTML = '<div class="empty"><div class="big">تعذر تحميل الفهرس</div><p>يحتاج الإنترنت مرة واحدة.</p></div>'; return; }
+    if (seq !== renderSeq) return;
+    out.innerHTML = '<div class="progress">نقارن…</div>';
+    const r = await verifyText(text);
+    if (seq !== renderSeq) return;
+    if (r.short) { out.innerHTML = '<div class="note">النص قصير جدًا — الصق جملة كاملة.</div>'; return; }
+    if (!r.results.length) {
+      out.innerHTML = `<div class="empty"><div class="big">لم نجده</div>
+        <p>لا يوجد في المكتبة حديث يطابق هذا النص بدرجة كافية${r.best ? ' (أقرب تشابه ' + Math.round(r.best.score * 100) + '٪)' : ''}. لا نخمّن.</p></div>`;
+      return;
+    }
+    out.innerHTML = `<div class="rescount">أقرب النتائج</div>` + r.results.map(x => {
+      const g = (x.rec.g || []).map(z => z[0] + ': ' + z[1]).join(' · ');
+      const link = SUNNAH[x.b.id] ? (x.b.id === 'malik' ? `https://sunnah.com/malik/${x.n}` : `https://sunnah.com/${SUNNAH[x.b.id]}:${x.n}`) : null;
+      return `<a class="result" href="#/h/${x.b.id}/${x.n}">
+        <div class="top"><span class="bk">${esc(x.b.title)}</span><span>·</span><span>حديث ${fmt(x.n)}</span><span>·</span><span>${Math.round(x.score * 100)}٪</span></div>
+        <div class="pv">${esc((x.rec.t || '').slice(0, 120))}…</div>
+        <div class="top" style="margin-top:6px"><span>${g ? esc(g) : 'لا حكم منقول في المصدر'}</span></div>
+        ${link ? `<div class="top"><span>${esc(link)}</span></div>` : ''}
+      </a>`;
+    }).join('');
+  };
+}
+
+(function boot() {
+  applyTheme();
+  if (!location.hash) history.replaceState(null, '', '#/');
+  render();
+  registerSW();
+})();
