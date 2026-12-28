@@ -188,6 +188,7 @@ const withSaw = html => html.replace(/\uFDFA/g, '<span class="saw">\uFDFA</span>
 const TABS = [
   { id: 'home', label: 'الكتب', icon: 'book', href: '#/' },
   { id: 'search', label: 'بحث', icon: 'search', href: '#/s/' },
+  { id: 'net', label: 'الرواة', icon: 'chain', href: '#/net' },
   { id: 'saved', label: 'المحفوظ', icon: 'mark', href: '#/saved' }
 ];
 function renderTabs(active) {
@@ -215,6 +216,13 @@ function renderBar(r) {
   } else if (r.name === 'search') {
     bar.innerHTML = `<div class="bar-grow"><div class="bar-title">بحث</div></div>
       <button class="iconbtn" id="setBtn" aria-label="الإعدادات">${I.gear}</button>`;
+  } else if (r.name === 'narrator') {
+    bar.innerHTML = back + `<div class="bar-grow"><div class="bar-title">راوٍ</div>
+      <div class="bar-sub">من بيانات الأسانيد</div></div>
+      <a class="iconbtn" href="#/net" aria-label="شبكة الرواة">${I.chain}</a>`;
+  } else if (r.name === 'net') {
+    bar.innerHTML = (r.m[1] ? back : '') + `<div class="bar-grow"><div class="bar-title">شبكة الرواة</div></div>
+      <a class="iconbtn" href="#/" aria-label="الكتب">${I.book}</a>`;
   } else if (r.name === 'saved') {
     bar.innerHTML = back + `<div class="bar-grow"><div class="bar-title">المحفوظ</div></div>`;
   } else {
@@ -243,6 +251,8 @@ function currentRoute() {
   if ((m = h.match(/^s\/([\s\S]*)$/))) return { name: 'search', m };
   if ((m = h.match(/^b\/([a-z]+)(?:\/(\d+))?$/))) return { name: 'book', m };
   if ((m = h.match(/^h\/([a-z]+)\/(\d+)$/))) return { name: 'hadith', m };
+  if ((m = h.match(/^n\/(\d+)$/))) return { name: 'narrator', m };
+  if ((m = h.match(/^net(?:\/(\d+))?$/))) return { name: 'net', m };
   if (h === 'saved') return { name: 'saved', m: [''] };
   if (h === 'about') return { name: 'about', m: [''] };
   return { name: 'home', m: [''] };
@@ -254,7 +264,7 @@ async function render() {
   const r = currentRoute();
   sessionStorage.setItem('sanad.used', '1');
   renderBar(r);
-  renderTabs(r.name === 'home' ? 'home' : r.name === 'search' ? 'search' : r.name === 'saved' ? 'saved' : '');
+  renderTabs(r.name === 'home' ? 'home' : r.name === 'search' ? 'search' : r.name === 'saved' ? 'saved' : (r.name === 'net' || r.name === 'narrator') ? 'net' : '');
   window.scrollTo(0, 0);
   try {
     await loadLib();
@@ -279,6 +289,8 @@ async function render() {
   else if (r.name === 'hadith') viewHadith(seq, put, r.m[1], +r.m[2]);
   else if (r.name === 'search') viewSearch(seq, put, decodeURIComponent(r.m[1] || ''));
   else if (r.name === 'saved') viewSaved(seq, put);
+  else if (r.name === 'narrator') viewNarrator(seq, put, r.m[1]);
+  else if (r.name === 'net') viewNet(seq, put, r.m[1] ? +r.m[1] : null);
   else viewAbout(seq, put);
 }
 addEventListener('hashchange', render);
@@ -536,6 +548,7 @@ async function viewHadith(seq, put, id, n) {
       <div class="matn">${matn ? withSaw(esc(matn)) : '<span class="muted" style="font-family:var(--ui);font-size:.9rem;line-height:1.9">لا يوجد نص لهذا الحديث في المصدر — الرقم موجود في فهرسه دون متن منقول.</span>'}</div>
       ${isnad ? `<div class="splitnote">${I.info}<span>الفصل بين الإسناد والمتن آلي، والنص كامل كما ورد في المصدر دون حذف أو تعديل.</span></div>` : ''}
     </article>
+    <div id="chainSlot"></div>
     <div class="grades">
       <h3>أحكام المحدثين كما وردت في المصدر</h3>
       ${grades || '<div class="grade none">لم يُنقل حكم لهذا الحديث في المصدر.</div>'}
@@ -554,6 +567,17 @@ async function viewHadith(seq, put, id, n) {
       <button id="nextBtn" ${nextN == null ? 'disabled' : ''}>التالي ${I.next}</button>
     </div>
   </div>`);
+
+  (async () => {
+    try {
+      const ch = await chainFor(b.id, n);
+      if (seq !== renderSeq || !ch) return;
+      await narratorDir();
+      if (seq !== renderSeq) return;
+      const slot = $('#chainSlot');
+      if (slot) slot.innerHTML = chainBlock(ch);
+    } catch (e) {}
+  })();
 
   const isnBtn = $('#isnBtn');
   if (isnBtn) isnBtn.onclick = () => {
@@ -630,6 +654,15 @@ function viewAbout(seq, put) {
       يظهر بالرقم فقط، ولا نترجم ولا نؤلّف عنوانًا.</p>
       <p style="margin:0"><b>ما لا نفعله:</b> لا نشرح، ولا نرجّح، ولا ننسخ نصًا من غير المصدر، ولا نولّد حديثًا.
       عندنا أن الحكم الشرعي يُسأل عنه أهل العلم.</p>
+    </div>
+    <div class="section-h"><h2>بيانات الرواة والأسانيد</h2></div>
+    <div class="textcard" style="padding:16px">
+      <p style="margin:0 0 8px">مأخوذة من: <b>الجامع — Hadith Knowledge Graph (hadith-kg)</b><br>
+      المؤلف: Emad Jumaah · الرخصة: CC BY 4.0 · <a href="https://huggingface.co/datasets/emadjumaah/hadith-kg" target="_blank" rel="noopener">المصدر</a></p>
+      <p style="margin:0 0 8px" class="small">التعديلات: اقتُصر على الكتب الستة؛ رُبطت الأحاديث بترقيم «سند» بمطابقة المتن ولم تُنقل إلا المطابقات المؤكدة؛
+      اختُصر جدول الرواة في سجل لكل راوٍ؛ ولم يُغيَّر نص أي حكم أو قول ناقد.</p>
+      <p style="margin:0" class="small muted">هذا العمل ليس مصادقًا من المؤلف ولا من الجهة الناشرة، والمسؤولية عن التعديلات على عاتق «سند».
+      البيانات مقدَّمة «كما هي» دون أي ضمان. © 2026 Emad Jumaah.</p>
     </div>
     <div class="section-h"><h2>بصمة الملفات</h2></div>
     <div class="note" style="font-size:.72rem;direction:ltr;text-align:left;word-break:break-all">
@@ -946,3 +979,245 @@ addEventListener('offline', () => toast('أنت بدون اتصال — الكت
   render();
   registerSW();
 })();
+
+/* ---------------- isnad chains & narrators ---------------- */
+const PH = { 30000: 'موضع انقطاع', 30001: 'موضع تعليق', 30002: 'موضع إرسال', 1131: 'اسم مبهم' };
+const N = { dir: null, dirLoading: null, dirById: null, kg: new Map(), chains: new Map(), stats: null };
+
+async function chainFor(bid, n) {
+  if (!N.chains.has(bid)) N.chains.set(bid, getJSON(`data/c/${bid}.json`).catch(() => ({})));
+  const all = await N.chains.get(bid);
+  return all[String(n)] || null;
+}
+async function narratorDir(cb) {
+  if (N.dir) return N.dir;
+  if (!N.dirLoading) N.dirLoading = (async () => {
+    const res = await fetch('data/n/dir.json');
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const len = +res.headers.get('content-length') || 0;
+    let text;
+    if (res.body && res.body.getReader && len) {
+      const rd = res.body.getReader(); const parts = []; let got = 0;
+      for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; if (cb) cb(Math.min(95, Math.round(got / len * 95))); }
+      const buf = new Uint8Array(got); let o = 0; for (const p of parts) { buf.set(p, o); o += p.length; }
+      text = new TextDecoder().decode(buf);
+    } else text = await res.text();
+    N.dir = JSON.parse(text);
+    N.dirById = new Map(N.dir.map(r => [r[0], r]));
+    if (cb) cb(100);
+  })();
+  try { await N.dirLoading; } catch (e) { N.dirLoading = null; throw e; }
+  return N.dir;
+}
+function narRow(id) { return (N.dirById && N.dirById.get(+id)) || null; }
+function narName(id) {
+  const r = narRow(id);
+  if (r) return r[1] || r[2];
+  return PH[id] || ('#' + id);
+}
+async function kgEntry(id) {
+  const r = narRow(id);
+  if (!r) return null;
+  const b = r[6];
+  if (!N.kg.has(b)) N.kg.set(b, getJSON(`data/kg/${b}.json`).catch(() => ({})));
+  const obj = await N.kg.get(b);
+  return obj[String(id)] || null;
+}
+async function narrator(id) { const e = await kgEntry(id); return e ? e.r : null; }
+async function narHadiths(id) { const e = await kgEntry(id); return (e && e.h) || []; }
+async function narEdges(id) { const e = await kgEntry(id); return (e && e.e) || {}; }
+
+function chainBlock(chain) {
+  if (!chain || !chain.length) return '';
+  const nodes = chain.slice(1);
+  if (!nodes.length) return '';
+  const rows = nodes.map(id => {
+    const ph = !!PH[id];
+    const r = narRow(id);
+    const companion = r && r[4] === 1;
+    const label = ph ? PH[id] : narName(id);
+    return `<a class="cn${ph ? ' ph' : ''}${companion ? ' sahabi' : ''}" ${ph ? '' : `href="#/n/${id}"`} data-id="${id}">
+      <span class="dot"></span>
+      <span class="nm">${esc(label)}</span>
+      ${companion ? '<span class="tag">صحابي</span>' : ''}
+      ${ph ? '' : `<span class="chev">${I.back}</span>`}
+    </a>`;
+  }).join('');
+  return `<section class="chainbox">
+    <div class="chain-h"><h3>السند</h3><span class="hint">${nodes.length} رواة · اضغط على أي راوٍ</span></div>
+    <div class="chain">${rows}</div>
+    <p class="credit">بيانات الأسانيد من «الجامع — Hadith Knowledge Graph» · رخصة CC BY 4.0</p>
+  </section>`;
+}
+
+/* ---------------- narrator page ---------------- */
+async function viewNarrator(seq, put, id) {
+  put(`<div class="wrap"><div class="sk sk-card" style="height:150px"></div><div class="sk sk-card"></div></div>`);
+  try { await narratorDir(); } catch (e) {}
+  if (seq !== renderSeq) return;
+  const r = narRow(id);
+  if (!r) { put(`<div class="wrap"><div class="empty"><div class="big">راوٍ غير موجود</div><a class="btn ghost" href="#/net">شبكة الرواة</a></div></div>`); return; }
+  const rec = await narrator(id);
+  if (seq !== renderSeq) return;
+  const nid = +id;
+  const name = rec?.s || r[1] || r[2] || '#' + id;
+  const full = rec?.f || '';
+  const death = rec?.d ? 'سنة ' + rec.d + ' هـ' : '';
+  const dr = rec?.dr || '';
+  const tab = r[4] ? 'الطبقة ' + r[4] : '';
+  const chainsCount = r[5] || 0;
+  const teachers = r[8] || 0, students = r[9] || 0;
+  const quotes = (rec?.q || []).map(([c, t]) => `<blockquote class="quote"><p>${esc(t)}</p><cite>${esc(c)}</cite></blockquote>`).join('');
+  const isPh = !!PH[nid];
+  const hadiths = await narHadiths(id);
+  if (seq !== renderSeq) return;
+  const rows = hadiths.slice(0, 30).map(([bi, hn]) => {
+    const b = S.lib.books[bi];
+    return `<a class="hrow" href="#/h/${b.id}/${hn}"><span class="b">${esc(b.title)}</span><span class="n">${fmt(hn)}</span></a>`;
+  }).join('');
+
+  put(`<div class="wrap">
+    <div class="nar-head">
+      ${isPh ? '<span class="ph-badge">ليس راويًا</span>' : ''}
+      <h1>${esc(name)}</h1>
+      ${full && full !== name ? `<div class="full">${esc(full)}</div>` : ''}
+      <div class="nar-meta">
+        ${death ? `<span>${esc(death)}</span>` : ''}
+        ${dr ? `<span>${esc(dr)}</span>` : ''}
+        ${tab ? `<span>${esc(tab)}</span>` : ''}
+      </div>
+    </div>
+    ${isPh ? `<div class="note">هذا الموضع ليس راويًا: ${esc(PH[nid])}. يظهر في الأسانيد كعلامة على الانقطاع أو الإرسال أو التعليق، ولا يُنسب إليه حكم.</div>` : ''}
+    ${rec?.v ? `<div class="verdict"><div class="v">${esc(rec.v)}</div><div class="vc">${rec.vc ? 'قاله: ' + esc(rec.vc) : 'من غير تعيين قائل في المصدر'}</div></div>` : '<div class="note">لا يوجد حكم منقول لهذا الراوي في المصدر.</div>'}
+    <div class="nar-stats">
+      <div><b>${fmt(chainsCount)}</b><span>إسنادًا</span></div>
+      <div><b>${fmt(teachers)}</b><span>شيخًا</span></div>
+      <div><b>${fmt(students)}</b><span>تلميذًا</span></div>
+    </div>
+    ${quotes ? `<div class="section-h"><h2>أقوال النقاد</h2></div><div class="quotes">${quotes}</div>` : ''}
+    ${isPh ? '' : `<div class="section-h"><h2>في الشبكة</h2></div>
+    <a class="btn ghost" href="#/net/${id}">اعرض شبكته</a>`}
+    ${hadiths.length ? `<div class="section-h"><h2>أحاديثه</h2><span class="hint">${fmt(hadiths.length)} حديثًا</span></div>
+      <div class="hrows">${rows}</div>${hadiths.length > 30 ? '<p class="small muted center">أول ٣٠ حديثًا</p>' : ''}` : ''}
+    <p class="credit">بيانات الرواة من «الجامع — Hadith Knowledge Graph» · رخصة CC BY 4.0</p>
+  </div>`);
+}
+
+/* ---------------- narrator network ---------------- */
+function netGraph(id, edges, row) {
+  const W = 390, H = 470, cx = W / 2, cy = H / 2;
+  const T = (edges.t || []).slice(0, 6);
+  const S = (edges.s || []).slice(0, 6);
+  const nodes = [];
+  const links = [];
+  const place = (list, side, total) => list.map(([nid, c], i) => {
+    const n = list.length;
+    const spread = 128;
+    const a = (side === 't' ? -1 : 1) * (Math.PI / 2) + (i - (n - 1) / 2) * (spread * Math.PI / 180);
+    const R = 150;
+    const x = cx + Math.cos(a) * R * (side === 't' ? 1 : -1) * -1;
+    const y = cy + Math.sin(a) * R * (side === 't' ? 1 : -1) * -1;
+    return { nid, c, x, y };
+  });
+  // teachers to the right, students to the left (RTL reading: shaykh right of the student)
+  const right = T.map(([nid, c], i) => {
+    const n = T.length, a = -0.9 + (i - (n - 1) / 2) * (1.8 / Math.max(1, n - 1));
+    return { nid, c, x: cx + Math.cos(a) * 138, y: cy + Math.sin(a) * 138 };
+  });
+  const left = S.map(([nid, c], i) => {
+    const n = S.length, a = Math.PI - 0.9 + (i - (n - 1) / 2) * (1.8 / Math.max(1, n - 1));
+    return { nid, c, x: cx + Math.cos(a) * 138, y: cy + Math.sin(a) * 138 };
+  });
+  const parts = [];
+  const link = (a, b) => `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" stroke="var(--line)" stroke-width="1.2"/>`;
+  const node = (x, y, label, sub, kind) => {
+    const ph = kind === 'ph';
+    return `<g class="gnode ${kind}">
+      <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.5" class="${kind}"/>
+      <text x="${x.toFixed(1)}" y="${(y - 9).toFixed(1)}" text-anchor="middle" class="gl">${esc(label)}</text>
+      ${sub ? `<text x="${x.toFixed(1)}" y="${(y + 15).toFixed(1)}" text-anchor="middle" class="gs">${esc(sub)}</text>` : ''}
+    </g>`;
+  };
+  const C = { x: cx, y: cy };
+  right.forEach(n => parts.push(link(n, C)));
+  left.forEach(n => parts.push(link(C, n)));
+  const rightNodes = right.map(n => {
+    const row = narRow(n.nid);
+    const comp = row && row[4] === 1;
+    const ph = !!PH[n.nid];
+    const lbl = (narName(n.nid) || '').slice(0, 16);
+    return `<a href="${ph ? '#/net' : '#/net/' + n.nid}" class="glink">${node(n.x, n.y, lbl, fmt(n.c), ph ? 'ph' : comp ? 'sahabi' : 'nar')}</a>`;
+  }).join('');
+  const leftNodes = left.map(n => {
+    const row = narRow(n.nid);
+    const comp = row && row[4] === 1;
+    const ph = !!PH[n.nid];
+    const lbl = (narName(n.nid) || '').slice(0, 16);
+    return `<a href="${ph ? '#/net' : '#/net/' + n.nid}" class="glink">${node(n.x, n.y, lbl, fmt(n.c), ph ? 'ph' : comp ? 'sahabi' : 'nar')}</a>`;
+  }).join('');
+  const centre = `<g>
+    <circle cx="${cx}" cy="${cy}" r="9" fill="var(--accent)"/>
+    <text x="${cx}" y="${cy - 16}" text-anchor="middle" class="gc">${esc((narName(id) || '').slice(0, 20))}</text>
+  </g>`;
+  return `<svg viewBox="0 0 ${W} ${H}" class="netgraph" role="img" aria-label="شبكة الرواة">
+    ${parts.join('')}${rightNodes}${leftNodes}${centre}
+  </svg>
+  <div class="legend">
+    <span><i class="d nar"></i> راوٍ</span>
+    <span><i class="d sahabi"></i> صحابي</span>
+    <span><i class="d ph"></i> موضع انقطاع</span>
+    <span class="muted">يمينًا: شيوخه · يسارًا: تلاميذه</span>
+  </div>`;
+}
+
+async function viewNet(seq, put, id) {
+  put(`<div class="wrap">
+    <div class="net-head">
+      ${id ? `<h1 class="compact">شبكة الرواة</h1>` : `<h1>شبكة الرواة</h1>
+      <p class="small muted">اختر راويًا لترى من أخذ عنه ومن أخذ عنه.</p>
+      <div class="sinput" style="margin-top:10px">${I.search}
+        <input id="nq" type="search" placeholder="ابحث باسم راوٍ…" autocomplete="off" aria-label="بحث في الرواة">
+      </div>`}
+    </div>
+    <div id="netbox"></div></div>`);
+  const box = $('#netbox'), input = $('#nq');
+  let dir;
+  try {
+    dir = await narratorDir(p => { box.innerHTML = `<div class="progress"><span>نجهّز جدول الرواة… ${p || 0}٪</span><div class="bar2"><i style="width:${p || 2}%"></i></div></div>`; });
+  } catch (e) {
+    box.innerHTML = `<div class="empty"><div class="big">تعذر تحميل جدول الرواة</div><p>يحتاج تحميله مرة واحدة مع الإنترنت.</p></div>`;
+    return;
+  }
+  if (seq !== renderSeq) return;
+
+  const drawCenter = async (nid) => {
+    box.innerHTML = `<div class="sk sk-card" style="height:430px"></div>`;
+    const edges = await narEdges(nid);
+    if (seq !== renderSeq) return;
+    const row = narRow(nid);
+    box.innerHTML = `
+      <div class="net-bar">
+        <a class="chip" href="#/n/${nid}">صفحة الراوي</a>
+        <button class="chip" id="netBack">رجوع</button>
+      </div>
+      ${netGraph(nid, edges, row)}
+      <p class="small muted center" style="margin-top:6px">اضغط على أي راوٍ لتنتقل إليه</p>`;
+    const back = $('#netBack');
+    if (back) back.onclick = () => { history.length > 1 ? history.back() : go('#/net'); };
+  };
+
+  const renderList = (q) => {
+    const nq = normalize(q || '');
+    let rows = dir;
+    if (nq) rows = dir.filter(r => normalize((r[1] || '') + ' ' + (r[2] || '')).includes(nq));
+    rows = rows.slice().sort((a, b) => b[5] - a[5]).slice(0, q ? 30 : 12);
+    box.innerHTML = `<div class="section-h"><h2>${q ? 'النتائج' : 'أكثر الرواة إسنادًا'}</h2></div>` +
+      rows.map(r => `<a class="nrow" href="#/net/${r[0]}">
+        <span class="nm">${esc(r[1] || r[2])}</span>
+        <span class="sub">${r[3] ? 'ت ' + r[3] + ' هـ · ' : ''}${fmt(r[5])} إسنادًا${r[7] ? ' · موضع انقطاع' : ''}</span>
+      </a>`).join('');
+  };
+
+  if (input) input.addEventListener('input', () => { clearTimeout(input._t); input._t = setTimeout(() => renderList(input.value.trim()), 200); });
+  if (id) drawCenter(+id); else renderList('');
+}
