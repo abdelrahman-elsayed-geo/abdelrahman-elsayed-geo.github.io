@@ -1,0 +1,48 @@
+{
+ "id": "/ai-lab/hadith/",
+ "name": "مدارات الحديث",
+ "short_name": "مدارات الحديث",
+ "description": "افتح أي حديث في الكتب الستة، وشاهد رواته واحدًا واحدًا إلى النبي ﷺ، واقرأ أقوال العلماء في كل راوٍ.",
+ "lang": "ar",
+ "dir": "rtl",
+ "start_url": "/ai-lab/hadith/play.html#home",
+ "scope": "/ai-lab/hadith/",
+ "display": "standalone",
+ "display_override": [
+  "standalone",
+  "minimal-ui"
+ ],
+ "orientation": "portrait",
+ "background_color": "#0b1022",
+ "theme_color": "#0b1022",
+ "categories": [
+  "education",
+  "books"
+ ],
+ "icons": [
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "icon-maskable-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "maskable"
+  },
+  {
+   "src": "icon-maskable-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}

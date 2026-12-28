@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>مدارات الحديث</title>
+<meta name="claude:search" content="موقع تفاعلي للحديث النبوي: نصوص الكتب الستة، وخريطة رواة لكل حديث، وصفحة لكل راوٍ فيها أقوال العلماء، وقسم للضعيف والموضوع، ودروس في مصطلح الحديث واختبارات. واجهة عربية بسماء ليلية وسلسلة ذهبية.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="افتح أي حديث في الكتب الستة، وشاهد رواته واحدًا واحدًا إلى النبي ﷺ، واقرأ أقوال العلماء في كل راوٍ.">
+<meta property="og:title" content="مدارات الحديث">
+<meta property="og:description" content="افتح أي حديث في الكتب الستة، وشاهد رواته واحدًا واحدًا إلى النبي ﷺ. تجربة بالذكاء الاصطناعي، لم يراجعها متخصص.">
+<meta property="og:image" content="https://app.abuabdullah.online/ai-lab/hadith/net.jpg">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="ar_EG">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0b1022">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="مدارات الحديث">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preload" href="fonts/readex-ar.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="app.css?v=9">
+</head>
+<body>
+<header>
+  <div class="bar"><a class="brand" href="#home">مدارات الحديث</a>
+  <div class="seg" role="group" aria-label="نوع العرض"><button data-mode="0">بسيط</button><button data-mode="1">متقدم</button></div></div>
+  <nav aria-label="الأقسام"><a href="#home">الرئيسية</a><a href="#books">الكتب الستة</a><a href="#check">تحقّق من حديث</a><a href="#rijal">الرواة</a><a href="#weak">الضعيف والموضوع</a><a href="#learn">مصطلح الحديث</a><a href="#quiz">اختبر نفسك</a><a href="#net">شبكة الرواة</a><a href="#about">المصادر</a></nav>
+</header>
+<div id="prog" aria-hidden="true"></div>
+<main id="view" tabindex="-1"><div class="skel" aria-hidden="true"><i class="a"></i><i class="b"></i><i class="c"></i><i class="d"></i><i class="e"></i></div></main>
+<footer><span class="soft small grow">تجربة بالذكاء الاصطناعي، لم يراجعها متخصص. لا تعتمد عليها في نقل حديث أو الحكم عليه.</span><button class="btn" data-feedback="ERROR">أبلغ عن خطأ</button><button class="btn" data-feedback="IDEA">أضف اقتراحًا</button></footer>
+<div id="tip" hidden></div><dialog id="sheet"></dialog><div id="toast" role="status" hidden></div>
+<noscript>تحتاج «مدارات الحديث» إلى تفعيل JavaScript في المتصفح.</noscript>
+<script src="/ai-lab/feedback.js?v=1" data-slug="hadith"></script>
+<script src="terms.js?v=9"></script>
+<script src="graph.js?v=9"></script>
+<script src="galaxy.js?v=9"></script>
+<script src="variants.js?v=9"></script>
+<script src="compare.js?v=9"></script>
+<script src="app.js?v=9"></script>
+<script>
+(function () {
+  if (!('serviceWorker' in navigator)) return;
+  var reg = null;
+  function warm() {
+    var c = navigator.connection || {};
+    if (c.saveData) return;
+    if (c.type && c.type !== 'wifi' && c.type !== 'ethernet') return;
+    fetch('offline-files.json', { cache: 'no-cache' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (list) { if (list && reg && reg.active) reg.active.postMessage({ type: 'warm', urls: list }); })
+      .catch(function () { });
+  }
+  addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js', { scope: './' }).then(function (r) {
+      reg = r;
+      if (r.active && !navigator.serviceWorker.controller) warm();
+      else setTimeout(warm, 2500);
+    }).catch(function () { });
+  });
+})();
+</script>
+</body>
+</html>
