@@ -639,35 +639,59 @@ async function viewSaved(seq, put) {
 function viewAbout(seq, put) {
   const lib = S.lib;
   const src = lib.source;
+  const repo = 'https://github.com/abdelrahman-elsayed-geo/abdelrahman-elsayed-geo.github.io';
   put(`<div class="wrap">
     <div class="book-head"><h1>عن سند</h1>
       <div class="meta">الحديث النبوي من مصدره</div></div>
+
     <div class="textcard" style="padding:16px">
       <p style="margin:0 0 12px">سند قارئ للحديث النبوي: يعرض النصوص كما وردت في مصدرها، بلا شرح ولا فتوى ولا إعادة صياغة.
       كل حديث هنا منقول حرفيًا، وأحكام المحدثين معروضة كما وردت.</p>
-      <p style="margin:0 0 12px"><b>المصدر:</b> ${esc(src.name)} — ${esc(src.license)}.
-      <br><span class="small muted">${esc(src.cdn)}</span></p>
       <p style="margin:0 0 12px"><b>الكتب:</b> ${lib.books.map(b => esc(b.title) + ' (' + fmt(b.count) + ')').join(' · ')}.
       الإجمالي ${fmt(lib.total)} حديث.</p>
-      <p style="margin:0 0 12px"><b>أسماء الكتب:</b> العناوين العربية المتعارف عليها للكتب، والأرقام كما في المصدر.
-      <b>أسماء الأبواب</b> مأخوذة من عرض sunnah.com للكتاب نفسه، ونطاق أرقام كل باب من المصدر؛ وما لم نجد له اسمًا عربيًا
-      يظهر بالرقم فقط، ولا نترجم ولا نؤلّف عنوانًا.</p>
       <p style="margin:0"><b>ما لا نفعله:</b> لا نشرح، ولا نرجّح، ولا ننسخ نصًا من غير المصدر، ولا نولّد حديثًا.
       عندنا أن الحكم الشرعي يُسأل عنه أهل العلم.</p>
     </div>
-    <div class="section-h"><h2>بيانات الرواة والأسانيد</h2></div>
-    <div class="textcard" style="padding:16px">
-      <p style="margin:0 0 8px">مأخوذة من: <b>الجامع — Hadith Knowledge Graph (hadith-kg)</b><br>
-      المؤلف: Emad Jumaah · الرخصة: CC BY 4.0 · <a href="https://huggingface.co/datasets/emadjumaah/hadith-kg" target="_blank" rel="noopener">المصدر</a></p>
-      <p style="margin:0 0 8px" class="small">التعديلات: اقتُصر على الكتب الستة؛ رُبطت الأحاديث بترقيم «سند» بمطابقة المتن ولم تُنقل إلا المطابقات المؤكدة؛
-      اختُصر جدول الرواة في سجل لكل راوٍ؛ ولم يُغيَّر نص أي حكم أو قول ناقد.</p>
-      <p style="margin:0" class="small muted">هذا العمل ليس مصادقًا من المؤلف ولا من الجهة الناشرة، والمسؤولية عن التعديلات على عاتق «سند».
-      البيانات مقدَّمة «كما هي» دون أي ضمان. © 2026 Emad Jumaah.</p>
-    </div>
+
+    <div class="section-h"><h2>المصادر</h2></div>
+    <p class="src-line">سند يذكر مصادره صراحةً: لا نص حديث ولا إسناد ولا اسم راوٍ ولا تاريخ وفاة ولا حكم كتبناه من عندنا،
+    بل كل ذلك منقول من المصادر المذكورة هنا.</p>
+    <ul class="srclist">
+      <li>
+        <div class="sn">الأحاديث الستة وغيرها</div>
+        <div class="sd">نصوص الأحاديث وأرقامها وأحكام المحدثين، كما وردت.</div>
+        <div class="sl">fawazahmed0/hadith-api · The Unlicense (ملكية عامة) ·
+          <a href="https://github.com/fawazahmed0/hadith-api" target="_blank" rel="noopener">github.com/fawazahmed0/hadith-api</a></div>
+      </li>
+      <li>
+        <div class="sn">الأسانيد والرواة والأحكام</div>
+        <div class="sd">سلاسل الإسناد، وسجل كل راوٍ (اسمه في الإسناد، واسمه الكامل، وسنة وفاته، وطبقته، ورتبته، وأقوال النقاد).
+        اقتُصر على الكتب الستة، ورُبطت الأحاديث بترقيم «سند» بمطابقة المتن ولم تُنقل إلا المطابقات المؤكدة، ولم يُغيَّر نص أي حكم أو قول ناقد.</div>
+        <div class="sl">«الجامع» Hadith Knowledge Graph — Emad Jumaah · CC BY 4.0 ·
+          <a href="https://huggingface.co/datasets/emadjumaah/hadith-kg" target="_blank" rel="noopener">huggingface.co/datasets/emadjumaah/hadith-kg</a></div>
+      </li>
+      <li>
+        <div class="sn">أسماء الأبواب</div>
+        <div class="sd">عناوين الأبواب العربية كما يعرضها sunnah.com لكل كتاب؛ ونطاق أرقام كل باب من المصدر.
+        وما لم نجد له اسمًا عربيًا يظهر بالرقم فقط، ولا نترجم ولا نؤلّف عنوانًا.</div>
+        <div class="sl"><a href="https://sunnah.com/" target="_blank" rel="noopener">sunnah.com</a></div>
+      </li>
+      <li class="pending">
+        <div class="sn">كتب الرواة من الشاملة</div>
+        <div class="sd">تُضاف عند نشرها، ويُذكر مع كل كتاب طبعته. لا نضع هنا كتابًا لم يدخل التطبيق بعد.</div>
+      </li>
+    </ul>
+
     <div class="section-h"><h2>بصمة الملفات</h2></div>
     <div class="note" style="font-size:.72rem;direction:ltr;text-align:left;word-break:break-all">
       ${lib.books.map(b => `${b.id}: ${(src.sha256[b.id] || '').slice(0, 16)}…`).join('<br>')}
     </div>
+
+    <div class="section-h"><h2>الكود</h2></div>
+    <a class="hrow" href="${repo}" target="_blank" rel="noopener">
+      <span class="b" style="direction:ltr;word-break:break-all;font-size:.78rem">github.com/abdelrahman-elsayed-geo/abdelrahman-elsayed-geo.github.io</span>
+    </a>
+
     <div class="section-h"><h2>القراءة بدون نت</h2></div>
     <button class="btn ghost" id="dlAll">تحميل المكتبة كاملة</button>
     <p class="small muted center" style="margin-top:10px">الحجم الكامل نحو ٤٢ ميجابايت. يمكنك تحميل كتاب واحد من صفحته.</p>

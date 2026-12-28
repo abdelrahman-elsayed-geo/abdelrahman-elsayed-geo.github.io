@@ -629,3 +629,13 @@ main {
 .nrow { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; margin: 8px 0; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
 .nrow .nm { font-size: .95rem; color: var(--ink); }
 .nrow .sub { font-size: .74rem; color: var(--muted); }
+
+/* ---------- sources list ---------- */
+.src-line { margin: 0 0 12px; font-size: .84rem; line-height: 1.9; color: var(--ink-2); }
+.srclist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.srclist li { padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+.srclist li.pending { border-style: dashed; background: var(--paper-2); }
+.srclist .sn { font-size: .95rem; font-weight: 600; color: var(--ink); }
+.srclist .sd { margin-top: 4px; font-size: .82rem; line-height: 1.9; color: var(--ink-2); }
+.srclist .sl { margin-top: 8px; font-size: .74rem; line-height: 1.8; color: var(--muted); }
+.srclist .sl a { color: var(--accent); }
