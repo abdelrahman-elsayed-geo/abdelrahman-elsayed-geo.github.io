@@ -1,5 +1,5 @@
 'use strict';
-/* سند — قارئ الحديث. كل نص هنا منقول كما هو من fawazahmed0/hadith-api (ملكية عامة). */
+/* سند — قارئ الحديث. كل نص هنا منقول كما هو من الكتب المذكورة في «عن سند». */
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
@@ -202,33 +202,31 @@ function renderTabs(active) {
 }
 function renderBar(r) {
   const bar = $('#bar');
-  const back = `<button class="iconbtn" id="backBtn" aria-label="رجوع">${I.back}</button>`;
+  /* every control carries a word next to its icon: an icon alone is a guess for a first-time reader */
+  const back = `<button class="iconbtn" id="backBtn" aria-label="رجوع">${I.back}<span>رجوع</span></button>`;
+  const gear = `<button class="iconbtn" id="setBtn" aria-label="الإعدادات">${I.gear}<span>الإعدادات</span></button>`;
   if (r.name === 'home') {
     bar.innerHTML = `<div class="bar-grow"></div>
-      <a class="iconbtn" href="#/about" aria-label="عن التطبيق">${I.info}</a>
-      <button class="iconbtn" id="setBtn" aria-label="الإعدادات">${I.gear}</button>`;
+      <a class="iconbtn" href="#/about" aria-label="عن التطبيق">${I.info}<span>عن سند</span></a>${gear}`;
   } else if (r.name === 'book') {
     const b = bookOf(r.m[1]);
     bar.innerHTML = back + `<div class="bar-grow"><div class="bar-title">${esc(b ? b.title : '')}</div>
-      <div class="bar-sub">${b ? fmt(b.count) + ' حديث' : ''}</div></div>
-      <button class="iconbtn" id="setBtn" aria-label="الإعدادات">${I.gear}</button>`;
+      <div class="bar-sub">${b ? fmt(b.count) + ' حديث' : ''}</div></div>${gear}`;
   } else if (r.name === 'hadith') {
     const b = bookOf(r.m[1]);
     bar.innerHTML = back + `<div class="bar-grow"><div class="bar-sub">${esc(b ? b.title : '')}</div>
-      <div class="bar-title">حديث ${esc(r.m[2])}</div></div>
-      <button class="iconbtn" id="setBtn" aria-label="الإعدادات">${I.gear}</button>`;
+      <div class="bar-title">حديث ${esc(r.m[2])}</div></div>${gear}`;
   } else if (r.name === 'check') {
     bar.innerHTML = back + `<div class="bar-grow"><div class="bar-title">تحقق من حديث</div></div>`;
   } else if (r.name === 'search') {
-    bar.innerHTML = `<div class="bar-grow"><div class="bar-title">بحث</div></div>
-      <button class="iconbtn" id="setBtn" aria-label="الإعدادات">${I.gear}</button>`;
+    bar.innerHTML = `<div class="bar-grow"><div class="bar-title">بحث</div></div>${gear}`;
   } else if (r.name === 'narrator') {
     bar.innerHTML = back + `<div class="bar-grow"><div class="bar-title">راوٍ</div>
-      <div class="bar-sub">من بيانات الأسانيد</div></div>
-      <a class="iconbtn" href="#/net" aria-label="شبكة الرواة">${I.chain}</a>`;
+      <div class="bar-sub">من الأسانيد</div></div>
+      <a class="iconbtn" href="#/net" aria-label="شبكة الرواة">${I.chain}<span>الشبكة</span></a>`;
   } else if (r.name === 'net') {
     bar.innerHTML = (r.m[1] ? back : '') + `<div class="bar-grow"><div class="bar-title">شبكة الرواة</div></div>
-      <a class="iconbtn" href="#/" aria-label="الكتب">${I.book}</a>`;
+      <a class="iconbtn" href="#/" aria-label="الكتب">${I.book}<span>الكتب</span></a>`;
   } else if (r.name === 'saved') {
     bar.innerHTML = back + `<div class="bar-grow"><div class="bar-title">المحفوظ</div></div>`;
   } else {
@@ -340,8 +338,8 @@ function viewHome(seq, put) {
     ${cont}
     <div class="section-h"><h2>المكتبة</h2><span class="hint">${lib.books.length} كتب</span></div>
     <div class="books">${cards}</div>
-    <div class="note">النصوص منقولة كما هي من قاعدة بيانات <b>fawazahmed0/hadith-api</b> (ملكية عامة)،
-    وأحكام المحدثين معروضة كما وردت دون ترجمة أو تعديل. لا شرح ولا فتوى هنا.
+    <div class="note"><b>الكتب:</b> ${lib.books.map(b => esc(b.title)).join(' · ')}.
+    النصوص منقولة كما وردت في هذه الكتب، وأحكام المحدثين كما هي دون ترجمة أو تعديل. لا شرح ولا فتوى هنا.
     <a href="#/about">التفاصيل والمصادر</a></div>
   </div>`);
 }
@@ -579,7 +577,7 @@ async function findHadith(b, n) {
 async function viewHadith(seq, put, id, n) {
   const b = bookOf(id);
   if (!b) { put(`<div class="wrap"><div class="empty"><div class="big">غير موجود</div></div></div>`); return; }
-  put(`<div class="wrap"><div class="sk sk-card" style="height:220px"></div><div class="sk sk-card"></div></div>`);
+  put(`<div class="wrap"><p class="loadline">جارٍ تحميل الكتاب…</p><div class="sk sk-card" style="height:220px"></div><div class="sk sk-card"></div></div>`);
   let found = null;
   try { found = await findHadith(b, n); } catch (e) {}
   if (seq !== renderSeq) return;
@@ -734,10 +732,10 @@ function viewAbout(seq, put) {
     بل كل ذلك منقول من المصادر المذكورة هنا.</p>
     <ul class="srclist">
       <li>
-        <div class="sn">الأحاديث الستة وغيرها</div>
-        <div class="sd">نصوص الأحاديث وأرقامها وأحكام المحدثين، كما وردت.</div>
-        <div class="sl">fawazahmed0/hadith-api · The Unlicense (ملكية عامة) ·
-          <a href="https://github.com/fawazahmed0/hadith-api" target="_blank" rel="noopener">github.com/fawazahmed0/hadith-api</a></div>
+        <div class="sn">الكتب ونصوصها</div>
+        <div class="sd">نصوص الأحاديث وأرقامها وأحكام المحدثين، منقولة كما وردت في هذه الكتب: لا شرح ولا فتوى،
+        ولا متن ولا حكم كتبناه من عندنا. وما لم يكن في الكتاب حكم منقول ظهر الحديث بلا حكم.</div>
+        <div class="sl" style="line-height:2">${lib.books.map(b => esc(b.title) + (b.author && b.author !== b.title ? ' — ' + esc(b.author) : '')).join('<br>')}</div>
       </li>
       <li>
         <div class="sn">الأسانيد والرواة والأحكام</div>
@@ -1008,7 +1006,7 @@ async function viewSearch(seq, put, q) {
         <button class="clr" id="clr" aria-label="مسح" ${q ? '' : 'hidden'}>${I.close}</button>
         <button class="clr mic" id="mic" aria-label="بحث بالصوت" hidden>${I.mic}</button>
       </div>
-      <div class="bksel" id="bksel"></div>
+      <div class="bkselwrap"><div class="bksel" id="bksel"></div></div>
     </div>
     <div id="results"></div>
   </div>`);
@@ -1092,11 +1090,13 @@ async function viewSearch(seq, put, q) {
           <div class="pv">${highlight(L.pv, toks)}</div></a>`;
       }).join('');
   };
+  /* start loading the index the moment the field is touched, so the first keystroke does not pay for it */
+  input.addEventListener('focus', () => { ensureIndex().catch(() => {}); });
   input.addEventListener('input', () => {
     clearTimeout(t);
     const v = input.value;
     try { history.replaceState(null, '', '#/s/' + encodeURIComponent(v)); } catch (e) {}
-    t = setTimeout(() => doSearch(v), 260);
+    t = setTimeout(() => doSearch(v), 140);
   });
   clr.onclick = () => { input.value = ''; input.focus(); try { history.replaceState(null, '', '#/s/'); } catch (e) {} doSearch(''); };
   if (q) doSearch(q);
@@ -1223,7 +1223,7 @@ function chainBlock(chain) {
 
 /* ---------------- narrator page ---------------- */
 async function viewNarrator(seq, put, id) {
-  put(`<div class="wrap"><div class="sk sk-card" style="height:150px"></div><div class="sk sk-card"></div></div>`);
+  put(`<div class="wrap"><p class="loadline">جارٍ تحميل صفحة الراوي…</p><div class="sk sk-card" style="height:150px"></div><div class="sk sk-card"></div></div>`);
   try { await narratorDir(); } catch (e) {}
   if (seq !== renderSeq) return;
   const r = narRow(id);
@@ -1260,12 +1260,13 @@ async function viewNarrator(seq, put, id) {
     </div>
     ${isPh ? `<div class="note">هذا الموضع ليس راويًا: ${esc(PH[nid])}. يظهر في الأسانيد كعلامة على الانقطاع أو الإرسال أو التعليق، ولا يُنسب إليه حكم.</div>` : ''}
     ${rec?.v ? `<div class="verdict"><div class="v">${esc(rec.v)}</div><div class="vc">${rec.vc ? 'قاله: ' + esc(rec.vc) : 'من غير تعيين قائل في المصدر'}</div></div>` : '<div class="note">لا يوجد حكم منقول لهذا الراوي في المصدر.</div>'}
-    <div class="nar-stats">
-      <div><b>${fmt(chainsCount)}</b><span>إسنادًا</span></div>
-      <div><b>${fmt(teachers)}</b><span>شيخًا</span></div>
-      <div><b>${fmt(students)}</b><span>تلميذًا</span></div>
+    <div class="nar-facts">
+      <div><span>ورد في</span><b>${fmt(chainsCount)} إسنادًا</b></div>
+      <div><span>أخذ عن</span><b>${fmt(teachers)} شيخًا</b></div>
+      <div><span>أخذوا عنه</span><b>${fmt(students)} راويًا</b></div>
     </div>
-    ${quotes ? `<div class="section-h"><h2>أقوال النقاد</h2></div><div class="quotes">${quotes}</div>` : ''}
+    <p class="small muted" style="margin:8px 2px 0">هذه الأعداد من الأسانيد في هذه المكتبة، لا من كتب التراجم.</p>
+    ${quotes ? `<div class="section-h"><h2>ما قاله العلماء فيه</h2></div><div class="quotes">${quotes}</div>` : ''}
     <div class="section-h"><h2>في كتب الرجال</h2></div>
     <div id="rijalBox"><div class="sk sk-card" style="height:80px"></div></div>
     ${isPh ? '' : `<div class="section-h"><h2>في الشبكة</h2></div>
@@ -1699,8 +1700,8 @@ function stopSpeech() {
 function listenBar() {
   return `<div class="listen">
     <button class="lbtn" id="spPlay">${I.play} استمع</button>
-    <button class="lbtn" id="spStop" aria-label="إيقاف">${I.stop}</button>
-    <button class="lbtn" id="spRate">١٫٠×</button>
+    <button class="lbtn" id="spStop" aria-label="إيقاف">${I.stop} إيقاف</button>
+    <button class="lbtn" id="spRate">السرعة ١٫٠×</button>
     <div class="lbar"><i id="spBar"></i></div>
   </div>
   <p class="credit" style="margin-top:6px">الصوت من محرّك النطق في هاتفك؛ إن لم يعجبك نطقه غيّره من إعدادات النظام.</p>`;
