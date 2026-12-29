@@ -1,5 +1,5 @@
 'use strict';
-const V = 'sanad-v8';
+const V = 'sanad-v9';
 const SHELL = [
   './', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest',
   'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png',
@@ -23,6 +23,16 @@ self.addEventListener('activate', e => {
   })());
 });
 
+const SHELL_SET = new Set(['', 'index.html', 'app.js', 'app.css', 'manifest.webmanifest', 'sw.js']);
+function relPath(url) {
+  const base = new URL(self.registration.scope).pathname;
+  return url.pathname.startsWith(base) ? url.pathname.slice(base.length) : null;
+}
+function isShell(url) {
+  const rel = relPath(url);
+  return rel !== null && SHELL_SET.has(rel);
+}
+
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
@@ -42,12 +52,27 @@ self.addEventListener('fetch', e => {
     return;
   }
 
+  if (isShell(url)) {
+    /* app shell: network-first, cache as offline fallback, so one reload after a deploy gets the new build */
+    e.respondWith((async () => {
+      try {
+        const fresh = await fetch(req);
+        if (fresh && fresh.ok && fresh.type === 'basic') {
+          const c = await caches.open(V); c.put(req, fresh.clone());
+        }
+        return fresh;
+      } catch (err) {
+        const hit = await caches.match(req, { ignoreSearch: true });
+        return hit || (await caches.match('index.html')) || Response.error();
+      }
+    })());
+    return;
+  }
+
+  /* everything else (data, fonts, icons): cache-first, fill the cache on first fetch */
   e.respondWith((async () => {
     const hit = await caches.match(req, { ignoreSearch: true });
-    if (hit) {
-      if (req.url.includes('/data/')) return hit;
-      return hit;
-    }
+    if (hit) return hit;
     try {
       const res = await fetch(req);
       if (res && res.ok && res.type === 'basic') {

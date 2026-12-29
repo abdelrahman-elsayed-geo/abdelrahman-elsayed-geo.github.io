@@ -1016,6 +1016,13 @@ async function viewSearch(seq, put, q) {
   const clr = $('#clr');
   const mic = $('#mic');
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (mic && !SR) {
+    mic.hidden = false;
+    mic.classList.add('off');
+    mic.setAttribute('aria-disabled', 'true');
+    mic.title = 'البحث الصوتي غير مدعوم في هذا المتصفح';
+    mic.onclick = () => toast('هذا المتصفح لا يدعم البحث الصوتي — افتح سند في Chrome.');
+  }
   if (SR && mic) {
     mic.hidden = false;
     mic.onclick = () => {
@@ -1041,13 +1048,6 @@ async function viewSearch(seq, put, q) {
     bksel.querySelectorAll('[data-bk]').forEach(el => el.onclick = () => { S.searchBook = el.dataset.bk || null; drawBooks(S.searchBook); doSearch(input.value); });
   };
   drawBooks(S.searchBook || '');
-  if (!SR) {
-    const note = document.createElement('p');
-    note.className = 'small muted';
-    note.style.cssText = 'margin:6px 2px 0';
-    note.textContent = 'البحث الصوتي غير متاح في هذا المتصفح.';
-    $('.searchbar').appendChild(note);
-  }
   let t;
   const doSearch = async val => {
     const query = val.trim();
@@ -1108,6 +1108,20 @@ async function viewSearch(seq, put, q) {
 }
 
 /* ---------------- boot ---------------- */
+/* one automatic reload per update, and never more than twice in ten seconds, so a controllerchange loop cannot spin */
+function mayReload() {
+  try {
+    const KEY = 'sanad.sw.reloads';
+    const now = Date.now();
+    let o = null;
+    try { o = JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch (e) { o = null; }
+    if (!o || now - o.t > 10000) { sessionStorage.setItem(KEY, JSON.stringify({ n: 1, t: now })); return true; }
+    if (o.n >= 2) return false;
+    sessionStorage.setItem(KEY, JSON.stringify({ n: o.n + 1, t: now }));
+    return true;
+  } catch (e) { return false; }
+}
+
 function registerSW() {
   if (!('serviceWorker' in navigator)) return;
   window.__hadController = !!navigator.serviceWorker.controller;
@@ -1116,7 +1130,9 @@ function registerSW() {
     reg.addEventListener('updatefound', () => {});
   }).catch(() => {});
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (window.__hadController) toast('تم تحديث سند');
+    if (!window.__hadController) return; /* first install: nothing to reload */
+    if (!mayReload()) { toast('تم تحديث سند — أعد فتح الصفحة لتحصل على النسخة الجديدة'); return; }
+    location.reload();
   });
 }
 addEventListener('beforeinstallprompt', e => {
@@ -1666,7 +1682,6 @@ function stopSpeech() {
   if (SP.bar) SP.bar.style.width = '0%';
 }
 function listenBar() {
-  if (!('speechSynthesis' in window)) return '';
   return `<div class="listen">
     <button class="lbtn" id="spPlay">${I.play} استمع</button>
     <button class="lbtn" id="spStop" aria-label="إيقاف">${I.stop}</button>
@@ -1675,6 +1690,25 @@ function listenBar() {
   </div>
   <p class="credit" style="margin-top:6px">الصوت من محرّك النطق في هاتفك؛ إن لم يعجبك نطقه غيّره من إعدادات النظام.</p>`;
 }
+function voiceOrReason() {
+  if (!('speechSynthesis' in window)) return Promise.resolve({ ok: false, why: 'unsupported' });
+  const now = arVoice();
+  if (now) return Promise.resolve({ ok: true, voice: now });
+  /* some browsers fill the voice list a moment after load */
+  return new Promise(res => {
+    let done = false;
+    const fin = () => {
+      if (done) return;
+      done = true;
+      try { speechSynthesis.removeEventListener('voiceschanged', fin); } catch (e) {}
+      const v = arVoice();
+      res(v ? { ok: true, voice: v } : { ok: false, why: 'novoice' });
+    };
+    try { speechSynthesis.addEventListener('voiceschanged', fin); } catch (e) {}
+    setTimeout(fin, 1200);
+  });
+}
+
 function wireListen(text) {
   const play = $('#spPlay'), stop = $('#spStop'), rate = $('#spRate');
   if (!play) return;
@@ -1683,12 +1717,19 @@ function wireListen(text) {
   const labels = ['١٫٠×', '١٫٢٥×', '١٫٥×', '٠٫٨×'];
   let ri = 0;
   rate.onclick = () => { ri = (ri + 1) % rates.length; SP.rate = rates[ri]; rate.textContent = labels[ri]; if (SP.playing) { stopSpeech(); start(); } };
-  const start = () => {
+  const start = async () => {
     if (!SP.text) return;
+    const vr = await voiceOrReason();
+    if (!vr.ok) {
+      toast(vr.why === 'unsupported'
+        ? 'هذا المتصفح لا يدعم قراءة النص صوتيًا — افتح سند في Chrome.'
+        : 'لا يوجد صوت عربي مثبّت على هذا الجهاز — ثبّته من إعدادات تحويل النص إلى كلام في هاتفك ثم أعد المحاولة.');
+      return;
+    }
     stopSpeech();
     const u = new SpeechSynthesisUtterance(SP.text);
     u.lang = 'ar-EG';
-    const v = arVoice(); if (v) u.voice = v;
+    u.voice = vr.voice;
     u.rate = SP.rate;
     u.onboundary = e => {
       if (e.charIndex != null && SP.bar) SP.bar.style.width = Math.min(100, Math.round(e.charIndex / SP.text.length * 100)) + '%';

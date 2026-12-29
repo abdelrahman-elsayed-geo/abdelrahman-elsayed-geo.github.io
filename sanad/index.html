@@ -2,6 +2,40 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
+<script>
+/* one-time self-heal: a worker from an older build can answer app.js from its cache.
+   index.html reaches us from the network, so this runs once, drops the old worker and
+   every cache, then reloads. localStorage is untouched, so المحفوظ والإعدادات survive. */
+(function () {
+  try {
+    var K = 'sanad.heal', V = 'v9';
+    if (localStorage.getItem(K) === V) return;
+    var jobs = [];
+    if (window.navigator && navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+      jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) {
+        var mine = rs.filter(function (r) {
+          return (r.scope && r.scope.indexOf('/sanad/') > -1) ||
+                 (r.active && r.active.scriptURL && r.active.scriptURL.indexOf('/sanad/') > -1) ||
+                 (r.installing && r.installing.scriptURL && r.installing.scriptURL.indexOf('/sanad/') > -1) ||
+                 (r.waiting && r.waiting.scriptURL && r.waiting.scriptURL.indexOf('/sanad/') > -1);
+        });
+        return Promise.all(mine.map(function (r) { return r.unregister(); })).then(function () { return mine.length; });
+      }).catch(function () { return 0; }));
+    }
+    if (window.caches && caches.keys) {
+      jobs.push(caches.keys().then(function (ks) {
+        return Promise.all(ks.map(function (k) { return caches.delete(k); })).then(function () { return ks.length; });
+      }).catch(function () { return 0; }));
+    }
+    Promise.all(jobs).then(function (n) {
+      localStorage.setItem(K, V);
+      var cleared = false;
+      for (var i = 0; i < n.length; i++) if (n[i] > 0) cleared = true;
+      if (cleared) location.reload();
+    }).catch(function () { try { localStorage.setItem(K, V); } catch (e) {} });
+  } catch (e) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>سند — الحديث النبوي من مصدره</title>
 <meta name="description" content="سند: مكتبة الحديث النبوي — الكتب الستة والموطأ والأربعون، بنصوصها الأصلية وأحكام المحدثين كما وردت في المصدر.">
