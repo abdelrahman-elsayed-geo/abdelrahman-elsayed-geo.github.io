@@ -1,5 +1,5 @@
 'use strict';
-const V = 'sanad-v12';
+const V = 'sanad-v14';
 const SHELL = [
   './', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest',
   'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png',
@@ -37,7 +37,23 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== location.origin) return;
+  if (url.origin !== location.origin) {
+    /* the on-device voice: model weights from Hugging Face and onnxruntime from jsDelivr.
+       Downloaded once on demand, then kept here so the voice works offline. Never precached. */
+    const voiceHost = /(^|\.)huggingface\.co$/.test(url.hostname) || /(^|\.)jsdelivr\.net$/.test(url.hostname);
+    if (!voiceHost) return;
+    e.respondWith((async () => {
+      const hit = await caches.match(req);
+      if (hit) return hit;
+      const res = await fetch(req);
+      if (res && res.ok && (res.type === 'cors' || res.type === 'basic')) {
+        const c = await caches.open(V);
+        c.put(req, res.clone()).catch(() => {});
+      }
+      return res;
+    })());
+    return;
+  }
 
   if (req.mode === 'navigate') {
     e.respondWith((async () => {

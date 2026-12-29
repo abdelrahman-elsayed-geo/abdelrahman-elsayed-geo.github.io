@@ -5,6 +5,26 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = n => Number(n).toLocaleString('en-US');
+
+/* Arabic counted noun: 1 singular, 2 the dual (which needs no digit), 3–10 the plural, 11 and up the
+   singular accusative. One place, so every count in the app agrees the same way. */
+const AR_NOUN = {
+  hadith: ['حديث', 'حديثان', 'أحاديث', 'حديثًا'],
+  kitab: ['كتاب', 'كتابان', 'كتب', 'كتابًا'],
+  bab: ['باب', 'بابان', 'أبواب', 'بابًا'],
+  natija: ['نتيجة', 'نتيجتان', 'نتائج', 'نتيجةً'],
+  isnad: ['إسناد', 'إسنادان', 'أسانيد', 'إسنادًا'],
+  shaykh: ['شيخ', 'شيخان', 'شيوخ', 'شيخًا'],
+  rawi: ['راوٍ', 'راويان', 'رواة', 'راويًا']
+};
+function arCount(n, key) {
+  const [one, two, many, acc] = AR_NOUN[key];
+  const v = Math.abs(Number(n) || 0);
+  if (v === 2) return two;
+  if (v >= 3 && v <= 10) return fmt(v) + ' ' + many;
+  if (v >= 11) return fmt(v) + ' ' + acc;
+  return fmt(v) + ' ' + one;
+}
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 const I = {
@@ -211,7 +231,7 @@ function renderBar(r) {
   } else if (r.name === 'book') {
     const b = bookOf(r.m[1]);
     bar.innerHTML = back + `<div class="bar-grow"><div class="bar-title">${esc(b ? b.title : '')}</div>
-      <div class="bar-sub">${b ? fmt(b.count) + ' حديث' : ''}</div></div>${gear}`;
+      <div class="bar-sub">${b ? arCount(b.count, 'hadith') : ''}</div></div>${gear}`;
   } else if (r.name === 'hadith') {
     const b = bookOf(r.m[1]);
     bar.innerHTML = back + `<div class="bar-grow"><div class="bar-sub">${esc(b ? b.title : '')}</div>
@@ -313,7 +333,7 @@ function viewHome(seq, put) {
       <span class="spine"></span>
       <span class="t">${esc(b.title)}</span>
       <span class="a">${esc(b.author)}</span>
-      <span class="c">${fmt(b.count)} حديث${dl[b.id] ? ' · محفوظ' : ''}</span>
+      <span class="c">${arCount(b.count, 'hadith')}${dl[b.id] ? ' · محفوظ' : ''}</span>
     </a>`).join('');
   const cont = S.last ? `
     <a class="continue" href="#/h/${S.last.b}/${S.last.n}">
@@ -333,10 +353,10 @@ function viewHome(seq, put) {
         <h1 class="wordmark">سند</h1>
       </div>
       <p class="tagline">الحديث النبوي من مصدره: بلا شرح، بلا تعديل.</p>
-      <a class="searchfield" href="#/s/" id="homeSearch">${I.search}<span>ابحث في ${fmt(lib.total)} حديث…</span></a>
+      <a class="searchfield" href="#/s/" id="homeSearch">${I.search}<span>ابحث في ${arCount(lib.total, 'hadith')}…</span></a>
     </section>
     ${cont}
-    <div class="section-h"><h2>المكتبة</h2><span class="hint">${lib.books.length} كتب</span></div>
+    <div class="section-h"><h2>المكتبة</h2><span class="hint">${arCount(lib.books.length, 'kitab')}</span></div>
     <div class="books">${cards}</div>
     <div class="note"><b>الكتب:</b> ${lib.books.map(b => esc(b.title)).join(' · ')}.
     النصوص منقولة كما وردت في هذه الكتب، وأحكام المحدثين كما هي دون ترجمة أو تعديل. لا شرح ولا فتوى هنا.
@@ -380,7 +400,7 @@ async function viewBook(seq, put, id, sec) {
   put(`<div class="wrap">
     <div class="book-head">
       <h1>${esc(b.title)}</h1>
-      <div class="meta">${esc(b.author)} · ${fmt(b.count)} حديث · ${b.sections.length} بابًا</div>
+      <div class="meta">${esc(b.author)} · ${arCount(b.count, 'hadith')} · ${arCount(b.sections.length, 'bab')}</div>
     </div>
     <div class="railwrap"><div class="rail" id="rail">
       <button class="chip ghost" id="secBtn">الأبواب</button>
@@ -583,7 +603,7 @@ async function viewHadith(seq, put, id, n) {
   if (seq !== renderSeq) return;
   if (!found) {
     put(`<div class="wrap"><div class="empty"><div class="big">لا يوجد حديث بهذا الرقم</div>
-      <p>${esc(b.title)} يحتوي على ${fmt(b.count)} حديث.</p>
+      <p>${esc(b.title)} يحتوي على ${arCount(b.count, 'hadith')}.</p>
       <a class="btn ghost" href="#/b/${b.id}">رجوع إلى الكتاب</a></div></div>`);
     return;
   }
@@ -640,7 +660,7 @@ async function viewHadith(seq, put, id, n) {
     </div>
   </div>`);
 
-  wireListen(matn || '');
+  wireListen(matn || '', isnad || '');
   (async () => {
     try {
       const ch = await chainFor(b.id, n);
@@ -722,7 +742,7 @@ function viewAbout(seq, put) {
       <p style="margin:0 0 12px">سند قارئ للحديث النبوي: يعرض النصوص كما وردت في مصدرها، بلا شرح ولا فتوى ولا إعادة صياغة.
       كل حديث هنا منقول حرفيًا، وأحكام المحدثين معروضة كما وردت.</p>
       <p style="margin:0 0 12px"><b>الكتب:</b> ${lib.books.map(b => esc(b.title) + ' (' + fmt(b.count) + ')').join(' · ')}.
-      الإجمالي ${fmt(lib.total)} حديث.</p>
+      الإجمالي ${arCount(lib.total, 'hadith')}.</p>
       <p style="margin:0"><b>ما لا نفعله:</b> لا نشرح، ولا نرجّح، ولا ننسخ نصًا من غير المصدر، ولا نولّد حديثًا.
       عندنا أن الحكم الشرعي يُسأل عنه أهل العلم.</p>
     </div>
@@ -749,6 +769,18 @@ function viewAbout(seq, put) {
         <div class="sd">عناوين الأبواب العربية كما يعرضها sunnah.com لكل كتاب؛ ونطاق أرقام كل باب من المصدر.
         وما لم نجد له اسمًا عربيًا يظهر بالرقم فقط، ولا نترجم ولا نؤلّف عنوانًا.</div>
         <div class="sl"><a href="https://sunnah.com/" target="_blank" rel="noopener">sunnah.com</a></div>
+      </li>
+      <li>
+        <div class="sn">الصوت</div>
+        <div class="sd">صوت القراءة يعمل داخل التطبيق نفسه، لا على خادم: نموذج Piper للعربية (ar_JO-kareem-medium)،
+        يُنزَّل مرة واحدة (نحو ٣١ ميجابايت) ثم يعمل بلا إنترنت. إن تعذّر تشغيله قرأ التطبيق بصوت الهاتف.
+        التراخيص كما هي: النموذج MIT، وأداة التشكيل libtashkeel MIT، ومحرّك onnxruntime-web MIT،
+        والواجهة الصوتية espeak-ng — ومعها محوّل piper من النص إلى أصوات — GPL-3.0.
+        ولأن هذه الواجهة GPL-3.0 فإن ترخيص «سند» نفسه GPL-3.0.</div>
+        <div class="sl"><a href="https://github.com/KhaledElAnsari/nutuq" target="_blank" rel="noopener">Nutuq — Khaled Al-Ansari</a>
+          · <a href="https://huggingface.co/rhasspy/piper-voices" target="_blank" rel="noopener">rhasspy/piper-voices</a>
+          · <a href="https://github.com/mush42/libtashkeel" target="_blank" rel="noopener">libtashkeel</a>
+          · <a href="https://github.com/espeak-ng/espeak-ng" target="_blank" rel="noopener">espeak-ng</a></div>
       </li>
       <li>
         <div class="sn">كتب الرجال</div>
@@ -1002,7 +1034,7 @@ async function viewSearch(seq, put, q) {
     <div class="searchbar">
       <div class="sinput">${I.search}
         <input id="q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off"
-          placeholder="ابحث في ${fmt(total)} حديث…" value="${esc(q)}" aria-label="بحث">
+          placeholder="ابحث في ${arCount(total, 'hadith')}…" value="${esc(q)}" aria-label="بحث">
         <button class="clr" id="clr" aria-label="مسح" ${q ? '' : 'hidden'}>${I.close}</button>
         <button class="clr mic" id="mic" aria-label="بحث بالصوت" hidden>${I.mic}</button>
       </div>
@@ -1081,7 +1113,7 @@ async function viewSearch(seq, put, q) {
       box.innerHTML = `<div class="empty"><div class="big">لا نتائج</div><p>جرّب كلمة واحدة أقصر، أو صيغة أخرى.</p></div>`;
       return;
     }
-    box.innerHTML = `<div class="rescount">${fmt(list.length)} نتيجة${list.length === 40 ? ' (الأولى)' : ''}</div>` +
+    box.innerHTML = `<div class="rescount">${arCount(list.length, 'natija')}${list.length === 40 ? ' (الأولى)' : ''}</div>` +
       list.map(([gid, sc]) => {
         const L = locate(gid); if (!L) return '';
         const b = bookOf(L.book);
@@ -1261,9 +1293,9 @@ async function viewNarrator(seq, put, id) {
     ${isPh ? `<div class="note">هذا الموضع ليس راويًا: ${esc(PH[nid])}. يظهر في الأسانيد كعلامة على الانقطاع أو الإرسال أو التعليق، ولا يُنسب إليه حكم.</div>` : ''}
     ${rec?.v ? `<div class="verdict"><div class="v">${esc(rec.v)}</div><div class="vc">${rec.vc ? 'قاله: ' + esc(rec.vc) : 'من غير تعيين قائل في المصدر'}</div></div>` : '<div class="note">لا يوجد حكم منقول لهذا الراوي في المصدر.</div>'}
     <div class="nar-facts">
-      <div><span>ورد في</span><b>${fmt(chainsCount)} إسنادًا</b></div>
-      <div><span>أخذ عن</span><b>${fmt(teachers)} شيخًا</b></div>
-      <div><span>أخذوا عنه</span><b>${fmt(students)} راويًا</b></div>
+      <div><span>ورد في</span><b>${arCount(chainsCount, 'isnad')}</b></div>
+      <div><span>أخذ عن</span><b>${arCount(teachers, 'shaykh')}</b></div>
+      <div><span>أخذوا عنه</span><b>${arCount(students, 'rawi')}</b></div>
     </div>
     <p class="small muted" style="margin:8px 2px 0">هذه الأعداد من الأسانيد في هذه المكتبة، لا من كتب التراجم.</p>
     ${quotes ? `<div class="section-h"><h2>ما قاله العلماء فيه</h2></div><div class="quotes">${quotes}</div>` : ''}
@@ -1271,8 +1303,8 @@ async function viewNarrator(seq, put, id) {
     <div id="rijalBox"><div class="sk sk-card" style="height:80px"></div></div>
     ${isPh ? '' : `<div class="section-h"><h2>في الشبكة</h2></div>
     <a class="btn ghost" href="#/net/${id}">اعرض شبكته</a>`}
-    ${hadiths.length ? `<div class="section-h"><h2>أحاديثه</h2><span class="hint">${fmt(hadiths.length)} حديثًا</span></div>
-      <div class="hrows">${rows}</div>${hadiths.length > 30 ? '<p class="small muted center">أول ٣٠ حديثًا</p>' : ''}` : ''}
+    ${hadiths.length ? `<div class="section-h"><h2>أحاديثه</h2><span class="hint">${arCount(hadiths.length, 'hadith')}</span></div>
+      <div class="hrows">${rows}</div>${hadiths.length > 30 ? '<p class="small muted center">أول ' + arCount(30, 'hadith') + '</p>' : ''}` : ''}
     <p class="credit">بيانات الرواة من «الجامع — Hadith Knowledge Graph» · رخصة CC BY 4.0</p>
   </div>`);
 
@@ -1413,7 +1445,7 @@ async function viewNet(seq, put, id) {
     box.innerHTML = `<div class="section-h"><h2>${q ? 'النتائج' : 'أكثر الرواة إسنادًا'}</h2></div>` +
       rows.map(r => `<a class="nrow" href="#/net/${r[0]}">
         <span class="nm">${esc(r[1] || r[2])}</span>
-        <span class="sub">${r[3] ? 'ت ' + r[3] + ' هـ · ' : ''}${fmt(r[5])} إسنادًا${r[7] ? ' · موضع انقطاع' : ''}</span>
+        <span class="sub">${r[3] ? 'ت ' + r[3] + ' هـ · ' : ''}${arCount(r[5], 'isnad')}${r[7] ? ' · موضع انقطاع' : ''}</span>
       </a>`).join('');
   };
 
@@ -1551,7 +1583,7 @@ function filterBar(b, resCount) {
     <button class="chip" id="fOpen">تصفية${n ? ' · ' + n : ''}</button>
     <button class="chip" id="sOpen">ترتيب: ${sortLabel}</button>
     ${n ? '<button class="chip ghost" id="fClear">مسح</button>' : ''}
-    <span class="fcount">${fmt(resCount)} حديث</span>
+    <span class="fcount">${arCount(resCount, 'hadith')}</span>
   </div>
   ${chips.length ? `<div class="frail">${chips.join('')}</div>` : ''}`;
 }
@@ -1667,9 +1699,17 @@ function openSortSheet(onChange) {
 }
 
 /* ---------------- speech: listen ---------------- */
-const SP = { utter: null, playing: false, paused: false, rate: 1, text: '', bar: null, btn: null, stopBtn: null };
+/* The app carries its own Arabic voice (Piper ar_JO-kareem, on device). The phone's text-to-speech is
+   only the fallback if that voice cannot load or fails. */
+const SP = {
+  player: null, mode: 'model', playing: false, paused: false,
+  rate: 1, tartil: false, gap: 0, bar: null, btn: null,
+  matnEl: null, spans: [], words: [], lastIdx: -2
+};
+const SP_RATES = [1, 1.2, 0.85, 1.4, 0.7];
+const SP_GAPS = [0, 0.6, 1.2];
 
-/* voice list: kept warm at load, because Android Chrome reports it late or only after a first speak */
+/* voice list for the fallback path: kept warm at load, because Android Chrome reports it late */
 const VOX = { list: [] };
 function readVoices() {
   if (!('speechSynthesis' in window)) return VOX.list;
@@ -1686,27 +1726,10 @@ if ('speechSynthesis' in window) {
 }
 function arVoice() {
   if (!('speechSynthesis' in window)) return null;
-  const vs = readVoices();
-  const ar = vs.filter(v => /^ar/i.test(v.lang));
+  const ar = readVoices().filter(v => /^ar/i.test(v.lang));
   if (!ar.length) return null;
   return ar.find(v => /ar-EG/i.test(v.lang)) || ar.find(v => /ar-SA/i.test(v.lang)) || ar[0];
 }
-function stopSpeech() {
-  try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (e) {}
-  SP.playing = false; SP.paused = false;
-  if (SP.btn) SP.btn.innerHTML = I.play + ' استمع';
-  if (SP.bar) SP.bar.style.width = '0%';
-}
-function listenBar() {
-  return `<div class="listen">
-    <button class="lbtn" id="spPlay">${I.play} استمع</button>
-    <button class="lbtn" id="spStop" aria-label="إيقاف">${I.stop} إيقاف</button>
-    <button class="lbtn" id="spRate">السرعة ١٫٠×</button>
-    <div class="lbar"><i id="spBar"></i></div>
-  </div>
-  <p class="credit" style="margin-top:6px">الصوت من محرّك النطق في هاتفك؛ إن لم يعجبك نطقه غيّره من إعدادات النظام.</p>`;
-}
-/* one silent, empty utterance prods the engine: on some Android builds the voice list only fills after a speak */
 function prodVoices() {
   try {
     const u = new SpeechSynthesisUtterance(' ');
@@ -1715,15 +1738,10 @@ function prodVoices() {
     setTimeout(() => { try { speechSynthesis.cancel(); } catch (e) {} }, 30);
   } catch (e) {}
 }
-
-/* true  -> a voice to use
-   false -> the phone listed voices and none of them is Arabic
-   empty -> the phone listed no voices at all, so we cannot say anything about what is installed */
 function voiceOrReason() {
   if (!('speechSynthesis' in window)) return Promise.resolve({ ok: false, why: 'unsupported' });
   const now = arVoice();
   if (now) return Promise.resolve({ ok: true, voice: now });
-  /* the phone listed voices and none is Arabic: no point waiting, this is the real answer */
   if (readVoices().length) return Promise.resolve({ ok: false, why: 'novoice' });
   return new Promise(res => {
     let done = false, prodded = false, timer = null;
@@ -1735,8 +1753,7 @@ function voiceOrReason() {
       try { speechSynthesis.removeEventListener('voiceschanged', check); } catch (e) {}
       const v = arVoice();
       if (v) return res({ ok: true, voice: v });
-      const list = readVoices();
-      res({ ok: false, why: list.length ? 'novoice' : 'novoices' });
+      res({ ok: false, why: readVoices().length ? 'novoice' : 'novoices' });
     };
     const check = () => {
       if (done) return;
@@ -1752,76 +1769,229 @@ function voiceOrReason() {
   });
 }
 
-function wireListen(text) {
-  const play = $('#spPlay'), stop = $('#spStop'), rate = $('#spRate');
-  if (!play) return;
-  SP.text = text; SP.bar = $('#spBar'); SP.btn = play; SP.stopBtn = stop;
-  const rates = [1, 1.25, 1.5, 0.8];
-  const labels = ['١٫٠×', '١٫٢٥×', '١٫٥×', '٠٫٨×'];
-  let ri = 0;
-  rate.onclick = () => { ri = (ri + 1) % rates.length; SP.rate = rates[ri]; rate.textContent = labels[ri]; if (SP.playing) { stopSpeech(); start(); } };
-  const start = async () => {
-    if (!SP.text) return;
-    const vr = await voiceOrReason();
-    if (!vr.ok) {
-      toast(vr.why === 'unsupported'
-        ? 'هذا المتصفح لا يدعم قراءة النص صوتيًا — افتح سند في Chrome.'
-        : vr.why === 'novoices'
-          ? 'لم يبلّغ الهاتف عن أي صوت نطق — افتح إعدادات تحويل النص إلى كلام في هاتفك وتأكد من وجود محرّك صوت عربي، ثم أعد المحاولة.'
-          : 'لا يوجد صوت عربي بين أصوات النطق في هذا الهاتف — ثبّته من إعدادات تحويل النص إلى كلام ثم أعد المحاولة.');
-      return;
+function spLabel(txt) {
+  const el = $('#spNote');
+  if (el) el.textContent = txt || '';
+}
+function stopSpeech() {
+  if (SP.player) { try { SP.player.stop(); } catch (e) {} }
+  try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (e) {}
+  SP.playing = false; SP.paused = false;
+  if (SP.btn) SP.btn.innerHTML = I.play + ' استمع';
+  if (SP.bar) SP.bar.style.width = '0%';
+  if (SP.matnEl) SP.matnEl.classList.remove('reading');
+  SP.spans.forEach(el => el.classList.remove('w-on'));
+  SP.lastIdx = -2;
+  spLabel('');
+}
+function listenBar() {
+  const rateLabel = () => 'السرعة ' + (SP.rate === 1 ? '١٫٠×' : (SP.rate === 1.2 ? '١٫٢×' : SP.rate === 1.4 ? '١٫٤×' : SP.rate === 0.85 ? '٠٫٨٥×' : '٠٫٧×'));
+  const gapLabel = () => SP.gap === 0 ? 'وقفة بين الإسناد والمتن: لا' : SP.gap < 1 ? 'وقفة بين الإسناد والمتن: قصيرة' : 'وقفة بين الإسناد والمتن: طويلة';
+  return `<div class="listen">
+    <div class="lrow">
+      <button class="lbtn" id="spPlay">${I.play} استمع</button>
+      <button class="lbtn" id="spStop" aria-label="إيقاف">${I.stop} إيقاف</button>
+      <button class="lbtn" id="spRate">${rateLabel()}</button>
+    </div>
+    <div class="lrow">
+      <button class="lbtn" id="spTartil" aria-pressed="false">ترتيل (قراءة متمهّلة)</button>
+      <button class="lbtn" id="spGap">${gapLabel()}</button>
+    </div>
+    <div class="lbar"><i id="spBar"></i></div>
+    <p class="l-note" id="spNote"></p>
+  </div>
+  <p class="credit" style="margin-top:6px">الصوت من محرّك نطق عربي يعمل داخل التطبيق (Piper — صوت كريم)، ويُنزَّل مرة واحدة ثم يعمل بدون نت. إن تعذّر، يُقرأ بصوت الهاتف. التفاصيل والتراخيص في «عن سند».</p>`;
+}
+
+/* --- word highlighting: wrap the matn in spans and follow the model's own word times --- */
+function normWord(w) {
+  return String(w || '').replace(/[\u064B-\u0652\u0670\u0640]/g, '').replace(/[^\u0621-\u064A]/g, '');
+}
+function wrapMatn(el, text) {
+  if (!el || el.dataset.wrapped === '1') return;
+  const words = String(text || '').split(/\s+/).filter(Boolean);
+  el.innerHTML = words.map((w, i) => `<span class="w" data-w="${i}">${esc(w)}</span>`).join(' ');
+  el.dataset.wrapped = '1';
+  SP.spans = [...el.querySelectorAll('.w')];
+  SP.matnEl = el;
+  SP.map = null;
+}
+/* line up the model's words with the displayed ones: same text, only spacing differs */
+function buildMap(words) {
+  if (!SP.spans.length || !words || !words.length) return;
+  if (!SP.map) { SP.map = []; SP.k = 0; }
+  if (SP.map.length >= words.length) return;
+  const shown = SP.spans.map(s => normWord(s.textContent));
+  for (let i = SP.map.length; i < words.length; i++) {
+    const n = normWord(words[i] && words[i].text);
+    if (!n) { SP.map.push(-1); continue; }
+    /* search forward from the last match but never consume past a word that is not in the matn
+       (the isnad is read first, so its words must not walk the cursor to the end) */
+    let j = SP.k;
+    while (j < shown.length && shown[j] !== n) j++;
+    if (j < shown.length) { SP.map.push(j); SP.k = j + 1; } else SP.map.push(-1);
+  }
+}
+function highlightWord(idx) {
+  if (idx === SP.lastIdx) return;
+  if (SP.lastIdx >= 0 && SP.spans[SP.lastIdx]) SP.spans[SP.lastIdx].classList.remove('w-on');
+  const target = idx >= 0 && SP.map ? SP.map[idx] : -1;
+  if (target >= 0 && SP.spans[target]) {
+    SP.spans[target].classList.add('w-on');
+    if (SP.lastIdx < 0) SP.spans[target].scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+  SP.lastIdx = idx;
+}
+
+/* --- the phone's own voice: last resort, and the whole path if the model will not load --- */
+async function phoneSpeak(text) {
+  const vr = await voiceOrReason();
+  if (!vr.ok) {
+    toast(vr.why === 'unsupported'
+      ? 'هذا المتصفح لا يدعم قراءة النص صوتيًا — افتح سند في Chrome.'
+      : vr.why === 'novoices'
+        ? 'لم يبلّغ الهاتف عن أي صوت نطق — افتح إعدادات تحويل النص إلى كلام في هاتفك وتأكد من وجود محرّك صوت عربي، ثم أعد المحاولة.'
+        : 'لا يوجد صوت عربي بين أصوات النطق في هذا الهاتف — ثبّته من إعدادات تحويل النص إلى كلام ثم أعد المحاولة.');
+    return;
+  }
+  stopSpeech();
+  SP.playing = true;
+  SP.btn.innerHTML = I.pause + ' إيقاف مؤقت';
+  let retried = false;
+  const speak = () => {
+    if (!SP.playing || !text) return;
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'ar-EG';
+    try { const v = arVoice() || vr.voice; if (v) u.voice = v; } catch (e) {}
+    let started = false, done = false, wd = null;
+    const clearWd = () => { if (wd) { clearTimeout(wd); wd = null; } };
+    const finish = ok => {
+      if (done) return;
+      done = true; clearWd();
+      SP.playing = false; SP.btn.innerHTML = I.play + ' استمع';
+      if (SP.bar) SP.bar.style.width = ok ? '100%' : '0%';
+    };
+    const retry = () => {
+      if (retried || !SP.playing) return false;
+      retried = true;
+      try { speechSynthesis.cancel(); } catch (e) {}
+      setTimeout(() => { if (SP.playing) speak(); }, 150);
+      return true;
+    };
+    u.onstart = () => { started = true; clearWd(); };
+    u.onboundary = e => { if (e.charIndex != null && SP.bar) SP.bar.style.width = Math.min(100, Math.round(e.charIndex / text.length * 100)) + '%'; };
+    u.onend = () => { if (!started && retry()) return; finish(started); };
+    u.onerror = () => { if (!started && retry()) return; finish(false); };
+    wd = setTimeout(() => { if (started || done) return; if (retry()) return; finish(false); }, 1800);
+    SP.utter = u;
+    try { speechSynthesis.speak(u); } catch (e) { if (!retry()) finish(false); }
+  };
+  speak();
+}
+
+function fmtMB(bytes) { return (bytes / 1048576).toFixed(0) + ' ميجابايت'; }
+
+async function modelSpeak(parts) {
+  const mod = await import('./tts/player.js');
+  if (!SP.player) SP.player = new mod.Player();
+  const total = parts.reduce((n, p) => n + p.text.length, 0);
+  spLabel('نجهّز صوت سند…');
+  const texts = parts.map(p => ({ text: p.text, gapBefore: p.gapBefore || 0 }));
+  let seenTotal = 0;
+  await SP.player.speak(texts, { speed: SP.tartil ? 0.72 : SP.rate, sentenceGap: SP.tartil ? 0.4 : 0.18 }, {
+    onProgress: p => {
+      if (p && p.stage === 'download') {
+        if (p.totalBytes) seenTotal = p.totalBytes;
+        const mb = p.loaded ? (p.loaded / 1048576).toFixed(1) : '0';
+        spLabel(`جارٍ تنزيل صوت سند مرة واحدة… ${mb} من ${seenTotal ? fmtMB(seenTotal) : '٤٠ ميجابايت'}`);
+      } else if (p && p.stage === 'session') {
+        spLabel('نجهّز الصوت…');
+      } else if (p && p.stage === 'ready') {
+        spLabel('');
+      }
+    },
+    onWord: (idx, t, words) => {
+      if (words && words.length) { SP.words = words; buildMap(words); }
+      highlightWord(idx);
+      const end = words && words.length ? words[words.length - 1].end : 0;
+      if (SP.bar && end > 0) SP.bar.style.width = Math.max(2, Math.min(100, Math.round((t - (words[0].start || 0)) / Math.max(0.1, end - (words[0].start || 0)) * 100))) + '%';
+    },
+    onState: (kind, err) => {
+      if (kind === 'end') { SP.playing = false; if (SP.btn) SP.btn.innerHTML = I.play + ' استمع'; if (SP.bar) SP.bar.style.width = '100%'; spLabel(''); highlightWord(-1); }
+      if (kind === 'error') { SP.playing = false; spLabel(''); toast('تعذر تشغيل صوت سند — جرّب صوت الهاتف'); }
     }
+  });
+  SP.words = SP.player.words || [];
+  SP.playing = true;
+  SP.btn.innerHTML = I.pause + ' إيقاف مؤقت';
+  spLabel('');
+}
+
+function wireListen(matn, isnad) {
+  const play = $('#spPlay'), stop = $('#spStop'), rate = $('#spRate'), tartil = $('#spTartil'), gapBtn = $('#spGap');
+  if (!play) return;
+  SP.bar = $('#spBar'); SP.btn = play;
+  const matnEl = document.querySelector('.matn');
+  SP.matnText = matn || '';
+  SP.isnadText = isnad || '';
+  const rates = SP_RATES, gapVals = SP_GAPS;
+  const label = () => 'السرعة ' + (SP.rate === 1 ? '١٫٠×' : SP.rate === 1.2 ? '١٫٢×' : SP.rate === 1.4 ? '١٫٤×' : SP.rate === 0.85 ? '٠٫٨٥×' : '٠٫٧×');
+  rate.onclick = () => {
+    const i = rates.indexOf(SP.rate);
+    SP.rate = rates[(i + 1) % rates.length];
+    rate.textContent = label();
+    if (SP.playing) restart();
+  };
+  tartil.onclick = () => {
+    SP.tartil = !SP.tartil;
+    tartil.setAttribute('aria-pressed', SP.tartil ? 'true' : 'false');
+    if (SP.playing) restart();
+  };
+  gapBtn.onclick = () => {
+    const i = gapVals.indexOf(SP.gap);
+    SP.gap = gapVals[(i + 1) % gapVals.length];
+    gapBtn.textContent = SP.gap === 0 ? 'وقفة بين الإسناد والمتن: لا' : SP.gap < 1 ? 'وقفة بين الإسناد والمتن: قصيرة' : 'وقفة بين الإسناد والمتن: طويلة';
+    if (SP.playing) restart();
+  };
+  const parts = () => {
+    const out = [];
+    if (SP.isnadText) out.push({ text: SP.isnadText, gapBefore: 0 });
+    if (SP.matnText) out.push({ text: SP.matnText, gapBefore: SP.gap });
+    return out;
+  };
+  const restart = async () => {
     stopSpeech();
+    await start();
+  };
+  const start = async () => {
+    SP.map = null; SP.k = 0;
+    const ps = parts();
+    if (!ps.length) { toast('لا يوجد نص في هذا الحديث'); return; }
+    if (matnEl) wrapMatn(matnEl, SP.matnText);
     SP.playing = true;
     SP.btn.innerHTML = I.pause + ' إيقاف مؤقت';
-    let retried = false;
-    const speak = () => {
-      if (!SP.playing || !SP.text) return;
-      const u = new SpeechSynthesisUtterance(SP.text);
-      u.lang = 'ar-EG';
-      /* some Android engines hand back voice objects that throw when assigned; never let that kill playback */
-      try { const v = arVoice() || vr.voice; if (v) u.voice = v; } catch (e) {}
-      u.rate = SP.rate;
-      let started = false, done = false, wd = null;
-      const clearWd = () => { if (wd) { clearTimeout(wd); wd = null; } };
-      const finish = ok => {
-        if (done) return;
-        done = true; clearWd();
-        SP.playing = false; SP.btn.innerHTML = I.play + ' استمع';
-        if (SP.bar) SP.bar.style.width = ok ? '100%' : '0%';
-      };
-      /* on Android the first speak can die silently: no start, no error, sometimes no event at all.
-         Try exactly once more, then say so instead of leaving the button stuck. */
-      const retry = () => {
-        if (retried || !SP.playing) return false;
-        retried = true;
-        try { speechSynthesis.cancel(); } catch (e) {}
-        setTimeout(() => { if (SP.playing) speak(); }, 150);
-        return true;
-      };
-      u.onstart = () => { started = true; clearWd(); };
-      u.onboundary = e => {
-        if (e.charIndex != null && SP.bar) SP.bar.style.width = Math.min(100, Math.round(e.charIndex / SP.text.length * 100)) + '%';
-      };
-      u.onend = () => { if (!started && retry()) return; finish(started); };
-      u.onerror = () => { if (!started && retry()) return; finish(false); };
-      wd = setTimeout(() => {
-        if (started || done) return;
-        if (retry()) return;
-        finish(false);
-        toast('تعذر تشغيل الصوت على هذا الجهاز — جرّب إعادة فتح التطبيق.');
-      }, 1800);
-      SP.utter = u;
-      try { speechSynthesis.speak(u); } catch (e) { if (!retry()) { finish(false); toast('تعذر تشغيل الصوت'); } }
-    };
-    speak();
+    try {
+      await modelSpeak(ps);
+    } catch (e) {
+      SP.playing = false;
+      SP.btn.innerHTML = I.play + ' استمع';
+      spLabel('');
+      toast('تعذر تشغيل صوت سند على هذا الجهاز — سنقرأ بصوت الهاتف');
+      SP.mode = 'phone';
+      phoneSpeak([SP.isnadText, SP.matnText].filter(Boolean).join('. '));
+    }
   };
   play.onclick = () => {
     if (!SP.playing) return start();
-    if (SP.paused) { speechSynthesis.resume(); SP.paused = false; play.innerHTML = I.pause + ' إيقاف مؤقت'; }
-    else { speechSynthesis.pause(); SP.paused = true; play.innerHTML = I.play + ' متابعة'; }
+    if (SP.mode === 'phone') {
+      if (SP.paused) { speechSynthesis.resume(); SP.paused = false; play.innerHTML = I.pause + ' إيقاف مؤقت'; }
+      else { speechSynthesis.pause(); SP.paused = true; play.innerHTML = I.play + ' متابعة'; }
+      return;
+    }
+    if (SP.paused) { SP.player.resume(); SP.paused = false; play.innerHTML = I.pause + ' إيقاف مؤقت'; }
+    else { SP.player.pause(); SP.paused = true; play.innerHTML = I.play + ' متابعة'; }
   };
-  stop.onclick = () => { stopSpeech(); };
+  stop.onclick = () => stopSpeech();
 }
 
 /* ---------------- verify ---------------- */
