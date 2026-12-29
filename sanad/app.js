@@ -1668,9 +1668,24 @@ function openSortSheet(onChange) {
 /* ---------------- speech: listen ---------------- */
 const SP = { utter: null, playing: false, paused: false, rate: 1, text: '', bar: null, btn: null, stopBtn: null };
 
+/* voice list: kept warm at load, because Android Chrome reports it late or only after a first speak */
+const VOX = { list: [] };
+function readVoices() {
+  if (!('speechSynthesis' in window)) return VOX.list;
+  try {
+    const vs = speechSynthesis.getVoices() || [];
+    if (vs.length) VOX.list = vs;
+  } catch (e) {}
+  return VOX.list;
+}
+if ('speechSynthesis' in window) {
+  readVoices();
+  try { speechSynthesis.addEventListener('voiceschanged', readVoices); } catch (e) {}
+  try { speechSynthesis.onvoiceschanged = readVoices; } catch (e) {}
+}
 function arVoice() {
   if (!('speechSynthesis' in window)) return null;
-  const vs = speechSynthesis.getVoices() || [];
+  const vs = readVoices();
   const ar = vs.filter(v => /^ar/i.test(v.lang));
   if (!ar.length) return null;
   return ar.find(v => /ar-EG/i.test(v.lang)) || ar.find(v => /ar-SA/i.test(v.lang)) || ar[0];
@@ -1690,22 +1705,49 @@ function listenBar() {
   </div>
   <p class="credit" style="margin-top:6px">الصوت من محرّك النطق في هاتفك؛ إن لم يعجبك نطقه غيّره من إعدادات النظام.</p>`;
 }
+/* one silent, empty utterance prods the engine: on some Android builds the voice list only fills after a speak */
+function prodVoices() {
+  try {
+    const u = new SpeechSynthesisUtterance(' ');
+    u.volume = 0; u.lang = 'ar-EG';
+    speechSynthesis.speak(u);
+    setTimeout(() => { try { speechSynthesis.cancel(); } catch (e) {} }, 30);
+  } catch (e) {}
+}
+
+/* true  -> a voice to use
+   false -> the phone listed voices and none of them is Arabic
+   empty -> the phone listed no voices at all, so we cannot say anything about what is installed */
 function voiceOrReason() {
   if (!('speechSynthesis' in window)) return Promise.resolve({ ok: false, why: 'unsupported' });
   const now = arVoice();
   if (now) return Promise.resolve({ ok: true, voice: now });
-  /* some browsers fill the voice list a moment after load */
+  /* the phone listed voices and none is Arabic: no point waiting, this is the real answer */
+  if (readVoices().length) return Promise.resolve({ ok: false, why: 'novoice' });
   return new Promise(res => {
-    let done = false;
-    const fin = () => {
+    let done = false, prodded = false, timer = null;
+    const t0 = Date.now();
+    const end = () => {
       if (done) return;
       done = true;
-      try { speechSynthesis.removeEventListener('voiceschanged', fin); } catch (e) {}
+      if (timer) clearInterval(timer);
+      try { speechSynthesis.removeEventListener('voiceschanged', check); } catch (e) {}
       const v = arVoice();
-      res(v ? { ok: true, voice: v } : { ok: false, why: 'novoice' });
+      if (v) return res({ ok: true, voice: v });
+      const list = readVoices();
+      res({ ok: false, why: list.length ? 'novoice' : 'novoices' });
     };
-    try { speechSynthesis.addEventListener('voiceschanged', fin); } catch (e) {}
-    setTimeout(fin, 1200);
+    const check = () => {
+      if (done) return;
+      const v = arVoice();
+      if (v) { done = true; if (timer) clearInterval(timer); try { speechSynthesis.removeEventListener('voiceschanged', check); } catch (e) {} return res({ ok: true, voice: v }); }
+      const ms = Date.now() - t0;
+      if (!prodded && ms > 500) { prodded = true; prodVoices(); }
+      if (ms > 4000) end();
+    };
+    try { speechSynthesis.addEventListener('voiceschanged', check); } catch (e) {}
+    timer = setInterval(check, 200);
+    setTimeout(end, 4200);
   });
 }
 
@@ -1723,22 +1765,55 @@ function wireListen(text) {
     if (!vr.ok) {
       toast(vr.why === 'unsupported'
         ? 'هذا المتصفح لا يدعم قراءة النص صوتيًا — افتح سند في Chrome.'
-        : 'لا يوجد صوت عربي مثبّت على هذا الجهاز — ثبّته من إعدادات تحويل النص إلى كلام في هاتفك ثم أعد المحاولة.');
+        : vr.why === 'novoices'
+          ? 'لم يبلّغ الهاتف عن أي صوت نطق — افتح إعدادات تحويل النص إلى كلام في هاتفك وتأكد من وجود محرّك صوت عربي، ثم أعد المحاولة.'
+          : 'لا يوجد صوت عربي بين أصوات النطق في هذا الهاتف — ثبّته من إعدادات تحويل النص إلى كلام ثم أعد المحاولة.');
       return;
     }
     stopSpeech();
-    const u = new SpeechSynthesisUtterance(SP.text);
-    u.lang = 'ar-EG';
-    u.voice = vr.voice;
-    u.rate = SP.rate;
-    u.onboundary = e => {
-      if (e.charIndex != null && SP.bar) SP.bar.style.width = Math.min(100, Math.round(e.charIndex / SP.text.length * 100)) + '%';
-    };
-    u.onend = () => { SP.playing = false; SP.btn.innerHTML = I.play + ' استمع'; if (SP.bar) SP.bar.style.width = '100%'; };
-    u.onerror = () => { SP.playing = false; SP.btn.innerHTML = I.play + ' استمع'; };
-    SP.utter = u; SP.playing = true;
+    SP.playing = true;
     SP.btn.innerHTML = I.pause + ' إيقاف مؤقت';
-    try { speechSynthesis.speak(u); } catch (e) { toast('تعذر تشغيل الصوت'); }
+    let retried = false;
+    const speak = () => {
+      if (!SP.playing || !SP.text) return;
+      const u = new SpeechSynthesisUtterance(SP.text);
+      u.lang = 'ar-EG';
+      /* some Android engines hand back voice objects that throw when assigned; never let that kill playback */
+      try { const v = arVoice() || vr.voice; if (v) u.voice = v; } catch (e) {}
+      u.rate = SP.rate;
+      let started = false, done = false, wd = null;
+      const clearWd = () => { if (wd) { clearTimeout(wd); wd = null; } };
+      const finish = ok => {
+        if (done) return;
+        done = true; clearWd();
+        SP.playing = false; SP.btn.innerHTML = I.play + ' استمع';
+        if (SP.bar) SP.bar.style.width = ok ? '100%' : '0%';
+      };
+      /* on Android the first speak can die silently: no start, no error, sometimes no event at all.
+         Try exactly once more, then say so instead of leaving the button stuck. */
+      const retry = () => {
+        if (retried || !SP.playing) return false;
+        retried = true;
+        try { speechSynthesis.cancel(); } catch (e) {}
+        setTimeout(() => { if (SP.playing) speak(); }, 150);
+        return true;
+      };
+      u.onstart = () => { started = true; clearWd(); };
+      u.onboundary = e => {
+        if (e.charIndex != null && SP.bar) SP.bar.style.width = Math.min(100, Math.round(e.charIndex / SP.text.length * 100)) + '%';
+      };
+      u.onend = () => { if (!started && retry()) return; finish(started); };
+      u.onerror = () => { if (!started && retry()) return; finish(false); };
+      wd = setTimeout(() => {
+        if (started || done) return;
+        if (retry()) return;
+        finish(false);
+        toast('تعذر تشغيل الصوت على هذا الجهاز — جرّب إعادة فتح التطبيق.');
+      }, 1800);
+      SP.utter = u;
+      try { speechSynthesis.speak(u); } catch (e) { if (!retry()) { finish(false); toast('تعذر تشغيل الصوت'); } }
+    };
+    speak();
   };
   play.onclick = () => {
     if (!SP.playing) return start();
@@ -1746,9 +1821,6 @@ function wireListen(text) {
     else { speechSynthesis.pause(); SP.paused = true; play.innerHTML = I.play + ' متابعة'; }
   };
   stop.onclick = () => { stopSpeech(); };
-  if ('speechSynthesis' in window && !speechSynthesis.getVoices().length) {
-    speechSynthesis.onvoiceschanged = () => {};
-  }
 }
 
 /* ---------------- verify ---------------- */
