@@ -710,3 +710,64 @@ main {
 
 /* ---------- verdict caution ---------- */
 .verdict .vnote { margin-top: 6px; font-size: .76rem; line-height: 1.7; }
+
+/* ---------------- المكتبة ---------------- */
+.lib-search { margin: 4px 0 14px; }
+.lib-search input {
+  width: 100%; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line);
+  background: var(--surface); color: var(--ink); font: inherit; font-size: 1rem;
+}
+.lib-list { display: flex; flex-direction: column; gap: 8px; }
+.lib-row {
+  display: block; padding: 12px 14px; border-radius: 14px; text-decoration: none;
+  background: var(--surface); border: 1px solid var(--line-2); color: var(--ink);
+}
+.lib-row .t { display: block; font-weight: 600; font-size: 1rem; margin-bottom: 3px; }
+.lib-row .a { display: block; font-size: .82rem; color: var(--muted); }
+.lib-more { text-align: center; color: var(--muted); font-size: .85rem; padding: 10px 0; }
+.lib-note { margin: 18px 0 0; font-size: .8rem; line-height: 1.7; color: var(--muted); }
+.lib-stat {
+  margin: 0 0 14px; padding: 8px 12px; border-radius: 12px; font-size: .78rem;
+  background: var(--paper-2); color: var(--muted); border: 1px solid var(--line-2);
+}
+.lib-read { padding-top: 6px; }
+.lb-p {
+  font-family: 'Sanad Text', serif; font-size: var(--read-size); line-height: var(--read-lh);
+  margin: 0 0 1.1em; color: var(--ink);
+  text-align: right; text-align-last: right; word-spacing: normal; letter-spacing: 0;
+}
+.lb-h { display: block; font-family: 'Sanad UI', sans-serif; font-size: 1.02em; font-weight: 600; color: var(--gold); margin: .6em 0 .5em; }
+.lb-em { font-weight: 600; }
+.lb-q { letter-spacing: .2px; }
+.lb-fn { font-size: .58em; color: var(--muted); padding: 0 2px; }
+.lb-pb { display: block; height: 1px; background: var(--line); margin: 1.2em 0; }
+.lb-man { color: var(--accent); text-decoration: none; border-bottom: 1px dotted var(--accent); }
+.lb-bayt { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding-left: 26px; margin: .5em 0; text-align: right; text-align-last: right; }
+.lb-bayt > span:nth-child(2) { border-right: 1px solid var(--line); padding-right: 10px; }
+.lb-bayt.lb-stack { display: block; }
+.lb-bayt.lb-stack > span { display: block; border-right: 0; padding-right: 0; }
+.lb-bayt.lb-stack > span:nth-child(2) { margin-top: .15em; color: var(--ink); }
+.lb-bayt.lb-stack .lb-vnum { position: static; display: inline; margin-left: .45em; color: var(--gold); font-size: .78em; }
+.lb-bayt.lb-nonum { margin: .35em 0; }
+.lb-vnum { position: absolute; left: 0; top: .3em; font-family: 'Sanad UI', sans-serif; font-size: .72em; color: var(--muted); }
+.lb-pg { position: relative; padding-right: 2.2em; }
+.lb-pn {
+  position: absolute; right: 0; top: .35em; font-family: 'Sanad UI', sans-serif;
+  font-size: .62rem; color: var(--muted); opacity: .7;
+}
+.lb-empty { color: var(--muted); font-family: 'Sanad UI', sans-serif; font-size: .78rem; }
+.lib-last { border-color: var(--gold); }
+.lib-lead {
+  margin: 0 0 14px; padding: 8px 12px; border-radius: 12px; font-size: .76rem;
+  background: var(--paper-2); color: var(--muted); border: 1px dashed var(--line);
+}
+.lb-mark { color: var(--muted); font-family: 'Sanad UI', sans-serif; font-size: .72rem; }
+.lb-bayt > span:first-child, .lb-bayt > span:nth-child(2) { font-size: inherit; }
+.lb-foot {
+  margin: -2px 0 14px; padding: 8px 10px 2px; border-top: 1px solid var(--line);
+  font-size: .72rem; line-height: 1.85; color: var(--ink-2);
+  text-align: right; text-align-last: right;
+}
+.lb-fline { display: block; margin-bottom: 4px; }
+.lb-fnum { color: var(--gold); font-weight: 600; padding: 0 2px; }
+.lb-bas { font-size: .62em; }

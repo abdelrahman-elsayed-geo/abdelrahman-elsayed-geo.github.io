@@ -42,6 +42,8 @@ self.addEventListener('fetch', e => {
        Downloaded once on demand, then kept here so the voice works offline. Never precached. */
     const voiceHost = /(^|\.)huggingface\.co$/.test(url.hostname) || /(^|\.)jsdelivr\.net$/.test(url.hostname);
     if (!voiceHost) return;
+    /* كتب المكتبة لها مخزنها الخاص في الصفحة (sanad-lib-v1)؛ لا نخزّنها مرتين */
+    if (/\/datasets\/sanad-library\//.test(url.pathname)) return;
     e.respondWith((async () => {
       const hit = await caches.match(req);
       if (hit) return hit;

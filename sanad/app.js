@@ -213,7 +213,8 @@ const TABS = [
   { id: 'home', label: 'الكتب', icon: 'book', href: '#/' },
   { id: 'search', label: 'بحث', icon: 'search', href: '#/s/' },
   { id: 'net', label: 'الرواة', icon: 'chain', href: '#/net' },
-  { id: 'saved', label: 'المحفوظ', icon: 'mark', href: '#/saved' }
+  { id: 'saved', label: 'المحفوظ', icon: 'mark', href: '#/saved' },
+  { id: 'library', label: 'الشاملة', icon: 'book', href: '#/lib' }
 ];
 function renderTabs(active) {
   $('#tabs').innerHTML = TABS.map(t =>
@@ -236,6 +237,12 @@ function renderBar(r) {
     const b = bookOf(r.m[1]);
     bar.innerHTML = back + `<div class="bar-grow"><div class="bar-sub">${esc(b ? b.title : '')}</div>
       <div class="bar-title">حديث ${esc(r.m[2])}</div></div>${gear}`;
+  } else if (r.name === 'library') {
+    bar.innerHTML = `<div class="bar-grow"><div class="bar-title">الشاملة</div>
+      <div class="bar-sub">كتب السنة والفقه واللغة، كما هي</div></div>${gear}`;
+  } else if (r.name === 'libbook') {
+    bar.innerHTML = `<a class="iconbtn" href="#/lib" aria-label="رجوع">${I.back}<span>رجوع</span></a>
+      <div class="bar-grow"><div class="bar-title" id="libTitle"></div><div class="bar-sub" id="libSub"></div></div>${gear}`;
   } else if (r.name === 'check') {
     bar.innerHTML = back + `<div class="bar-grow"><div class="bar-title">تحقق من حديث</div></div>`;
   } else if (r.name === 'search') {
@@ -280,6 +287,7 @@ function currentRoute() {
   if (h === 'check') return { name: 'check', m: [''] };
   if (h === 'saved') return { name: 'saved', m: [''] };
   if (h === 'about') return { name: 'about', m: [''] };
+  if ((m = h.match(/^lib(?:\/(\d+))?$/))) return { name: m[1] ? 'libbook' : 'library', m };
   return { name: 'home', m: [''] };
 }
 function go(hash) { sessionStorage.setItem('sanad.used', '1'); location.hash = hash; }
@@ -290,7 +298,7 @@ async function render() {
   const r = currentRoute();
   sessionStorage.setItem('sanad.used', '1');
   renderBar(r);
-  renderTabs(r.name === 'home' ? 'home' : r.name === 'search' ? 'search' : r.name === 'saved' ? 'saved' : (r.name === 'net' || r.name === 'narrator') ? 'net' : '');
+  renderTabs(r.name === 'home' ? 'home' : r.name === 'search' ? 'search' : r.name === 'saved' ? 'saved' : (r.name === 'net' || r.name === 'narrator') ? 'net' : (r.name === 'library' || r.name === 'libbook') ? 'library' : '');
   window.scrollTo(0, 0);
   try {
     await loadLib();
@@ -318,6 +326,8 @@ async function render() {
   else if (r.name === 'narrator') viewNarrator(seq, put, r.m[1]);
   else if (r.name === 'net') viewNet(seq, put, r.m[1] ? +r.m[1] : null);
   else if (r.name === 'check') viewCheck(seq, put);
+  else if (r.name === 'library') viewLibrary(seq, put);
+  else if (r.name === 'libbook') viewLibBook(seq, put, +r.m[1]);
   else viewAbout(seq, put);
 }
 addEventListener('hashchange', render);
@@ -800,6 +810,15 @@ function viewAbout(seq, put) {
           الجرح والتعديل — ابن أبي حاتم الرازي (ت 327هـ)، مطبعة مجلس دائرة المعارف العثمانية، حيدر آباد الدكن، الطبعة الأولى 1371هـ/1952م.<br>
           الثقات — ابن حبان (ت 354هـ)، بإعانة وزارة المعارف الهندية، مراقبة د. محمد عبد المعيد خان، دائرة المعارف العثمانية.
         </div>
+      </li>
+      <li>
+        <div class="sn">المكتبة الشاملة</div>
+        <div class="sd">كتب السنة والفقه واللغة والتفسير والتراجم من «الشاملة»: نص كل صفحة كما خزّنه المصدر بحروفه،
+        ومعها حواشي الصفحة. لا نغيّر حرفًا ولا نضيف شرحًا ولا نؤلّف عنوانًا، والصفحة التي لا نص لها في المصدر تظهر بلا نص.
+        يُجلب الكتاب عند فتحه أول مرة ثم يبقى على جهازك.</div>
+        <div class="sl">المكتبة الشاملة — <a href="https://shamela.ws" target="_blank" rel="noopener">shamela.ws</a>،
+          أرشيف shamela-database-1448 ·
+          <a href="https://huggingface.co/datasets/sanad-library/sanad-library" target="_blank" rel="noopener">huggingface.co/datasets/sanad-library/sanad-library</a></div>
       </li>
     </ul>
 
@@ -2133,3 +2152,269 @@ async function viewCheck(seq, put) {
   render();
   registerSW();
 })();
+
+/* ---------------- المكتبة: الشاملة كاملة، كتابًا كتابًا ----------------
+   النص يُجلب من مستودع البيانات عند فتح الكتاب أول مرة، ويُخزَّن بعدها على الجهاز.
+   لا يُبنى شيء على الهاتف: الصفحات تُعرض كما خزّنها المصدر، ونفس البايتات تُتحقق بالبصمة. */
+const LIB_BASE = 'https://huggingface.co/datasets/sanad-library/sanad-library/resolve/main/';
+const LIB_CACHE = 'sanad-lib-v1';
+let LIB_MAN = null, LIB_Q = '';
+
+async function libManifest() {
+  if (LIB_MAN) return LIB_MAN;
+  const cache = await caches.open(LIB_CACHE);
+  const key = LIB_BASE + 'manifest.json.gz';
+  let buf = null;
+  const hit = await cache.match(key);
+  if (hit) buf = await hit.arrayBuffer();
+  else {
+    const r = await fetch(key);
+    if (!r.ok) throw new Error('manifest ' + r.status);
+    buf = await r.arrayBuffer();
+    cache.put(key, new Response(buf.slice(0))).catch(() => {});
+  }
+  const txt = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  LIB_MAN = JSON.parse(txt);
+  return LIB_MAN;
+}
+
+async function libSha(buf) {
+  const h = await crypto.subtle.digest('SHA-256', buf);
+  return [...new Uint8Array(h)].map(x => x.toString(16).padStart(2, '0')).join('');
+}
+
+/* عرض صفحة مخزّنة: النص لا يُعدَّل، هذا فقط كيف يُرسم.
+   العلامات الموجودة في النص كله: عنوان <span data-type="title">، فاصل صفحة <hr><s0>،
+   إحالة حاشية (¬١)، رابط راوٍ inr://man-N، عنوان كتاب بين «»، وبيت شعر بفاصل « ... ». */
+function libPage(raw) {
+  /* المصدر يكتب وسومًا حقيقية داخل النص (عنوان، راوٍ، فاصل صفحة). نفصلها قبل الهروب،
+     ثم نهرّب ما بقي، ثم نرسم الوسوم التي نعرفها. لا يُحذف من النص شيء غير الوسم. */
+  let s = String(raw == null ? '' : raw);
+  const H = '\u0001', E = '\u0002';
+  s = s.replace(/<span data-type=["']title["'][^>]*>([\s\S]*?)<\/span>/g, (m, inner) => {
+    const plain = inner.replace(/<[^>]*>/g, '').replace(/^\[|\]$/g, '').trim();
+    const isHeading = plain.length <= 70 && !/[\u00ab\u00bb]/.test(plain)
+      && !/قَالَ|عَنْ |\ufdfa|\r/.test(plain) && !/[.،؛:]$/.test(plain);
+    return (isHeading ? H + 'h' : H + 'e') + plain + E;
+  });
+  s = s.replace(/<a href=["']inr:\/\/man-(\d+)["'][^>]*>([\s\S]*?)<\/a>/g,
+                (m, n, t) => H + 'm' + n + E + t.replace(/<[^>]*>/g, '') + H + 'x' + E);
+  s = s.replace(/<hr\s*\/?>\s*<s0>/g, H + 'p' + E);
+  s = s.replace(/<hr\s*\/?>/g, H + 'p' + E).replace(/<s0>/g, '');
+  s = s.replace(/<\/?(?:span|a|s\d+|hr)\b[^>]*>/g, '');
+  s = esc(s);
+  s = s.replace(/\u0001h([\s\S]*?)\u0002/g, (m, t) => '<span class="lb-h">' + t + '</span>');
+  s = s.replace(/\u0001e([\s\S]*?)\u0002/g, (m, t) => '<span class="lb-em">' + t + '</span>');
+  s = s.replace(/\u0001m(\d+)\u0002([\s\S]*?)\u0001x\u0002/g, (m, n, t) => '<a class="lb-man" data-man="' + n + '">' + t + '</a>');
+  s = s.replace(/\u0001p\u0002/g, '<span class="lb-pb"></span>');
+  s = s.replace(/(^|\r|\n)•\s?/g, '$1<span class="lb-li">•</span> ');
+  s = s.replace(/\r\n?/g, '<br>').replace(/\n/g, '<br>');
+  /* بيت الشعر: رقم البيت، ثم شطر، ثم فاصل، ثم شطر. الفاصل في المصدر « ... » أو «…» */
+  s = s.replace(/(^|<br>)[ \t]*([\u0660-\u0669\d]{1,4})[ \t]*[.\-)][ \t]*([^<]{2,400}?)[ \t]*(?:\.\.\.|\u2026)[ \t]*([^<]{2,400}?)[ \t]*(?:\.\.\.|\u2026)?[ \t]*(?=<br>|$)/g,
+                (m, br, num, a, b) => br + '<span class="lb-bayt"><span>' + a.trim() + '</span><span>' + b.trim() + '</span><span class="lb-vnum">' + num + '</span></span>');
+  /* شطران بلا رقم: صدر وعجز، بشرط أن يكونا قصيرين وبلا علامات نثر */
+  s = s.replace(/(^|<br>)[ \t]*([^<\r]{6,100}?)[ \t]*(?:\.\.\.|\u2026)[ \t]*([^<\r]{6,100}?)[ \t]*(?=<br>|$)/g,
+                (m, br, a, b) => {
+                  const A = a.trim(), B = b.trim();
+                  if (/[.،؛:]/.test(A) || /[.،؛:]/.test(B)) return m;
+                  if (A.length > 46 || B.length > 46) return m;
+                  if ((A + ' ' + B).split(' ').length < 4) return m;
+                  return br + '<span class="lb-bayt lb-nonum"><span>' + A + '</span><span>' + B + '</span></span>';
+                });
+  /* إحالة الحاشية: رقمها يُرسم، والقوس الفارغ يُسقط */
+  s = s.replace(/\(¬([0-9\u0660-\u0669]{1,4})\)/g, (m, n) => '<sup class="lb-fn">' + n + '</sup>').replace(/\(¬\)/g, '');
+  /* «» علامة نقل قول في المصدر، ليست عنوان كتاب */
+  s = s.replace(/«([^«»]{1,120})»/g, '<span class="lb-q">«$1»</span>');
+  /* البسملة المخزّنة حرفًا واحدًا (﷽) ترسم بخطٍّ متصل ضخم، فتُصغَّر لتساوي سطرها */
+  s = s.replace(/\ufdfd/g, '<span class="lb-bas">\ufdfd</span>');
+  /* الفاصل الباقي في النثر قطع كلام */
+  s = s.replace(/[ \t]*(?:\*\*|\.\.\.|\u2026)[ \t]*/g, '\u2026');
+  /* علامة الصفحة كما كتبها المصدر: \١ ب\ */
+  s = s.replace(/(^|<br>)(\\[\u0660-\u0669\d]{1,3} [^\s<\\]{1,6}\\)/g, '$1<span class="lb-mark">$2</span>');
+  return s;
+}
+
+/* بيتان في عمودين لا يستقيمان إن طال أحد الشطرين، فيُعاد البيت عمودًا واحدًا:
+   الصدر، ثم العجز تحته، ورقم البيت بجانب الصدر. القياس على ما رُسم فعلًا لا على تقدير. */
+function libStack(root) {
+  const bayts = root.querySelectorAll('.lb-bayt:not(.lb-stack)');
+  for (const b of bayts) {
+    const a = b.children[0], c = b.children[1];
+    if (!a || !c) continue;
+    const lh = parseFloat(getComputedStyle(a).lineHeight) || 30;
+    if (a.getBoundingClientRect().height > lh * 1.6 || c.getBoundingClientRect().height > lh * 1.6) {
+      b.classList.add('lb-stack');
+      const n = b.querySelector('.lb-vnum');
+      if (n) { a.insertBefore(n, a.firstChild); n.insertAdjacentText('afterend', ' '); }
+    }
+  }
+}
+
+/* حواشي الصفحة: تُعرض أسفل صفحتها، برقمها كما كتبه المصدر */
+function libFoot(raw) {
+  if (!raw) return '';
+  const lines = String(raw).split(/\r\n?|\n/).filter(x => x.trim());
+  if (!lines.length) return '';
+  return '<div class="lb-foot">' + lines.map(l => {
+    let t = String(l).replace(/<\/?(?:span|a|s\d+|hr)\b[^>]*>/g, '');
+    t = esc(t);
+    t = t.replace(/\(¬([0-9\u0660-\u0669]{1,4})\)/g, (m, n) => '<b class="lb-fnum">' + n + '</b>');
+    t = t.replace(/«([^«»]{1,120})»/g, '<span class="lb-q">«$1»</span>');
+    return '<span class="lb-fline">' + t + '</span>';
+  }).join('') + '</div>';
+}
+
+function libLast(v) {
+  try {
+    if (v) { localStorage.setItem('sanad.lib.last', JSON.stringify(v)); return v; }
+    const x = localStorage.getItem('sanad.lib.last');
+    return x ? JSON.parse(x) : null;
+  } catch (e) { return null; }
+}
+
+function viewLibrary(seq, put) {
+  put(`<div class="wrap">
+    <div class="book-head"><h1>الشاملة</h1>
+      <div class="meta" id="libCount">نجمع الكتب…</div></div>
+    <div class="lib-search"><input id="libQ" type="search" placeholder="ابحث باسم الكتاب أو المؤلف" autocomplete="off"></div>
+    <div id="libList" class="lib-list"></div>
+    <p class="lib-note">النص كله من المكتبة الشاملة كما نشرته، لا نغيّر فيه حرفًا. يُجلب الكتاب عند فتحه أول مرة ثم يبقى على جهازك.</p>
+  </div>`);
+  const list = $('#libList'), cnt = $('#libCount'), q = $('#libQ');
+  libManifest().then(m => {
+    if (seq !== renderSeq) return;
+    cnt.textContent = arCount(m.count, 'kitab') + (m.total_pages ? ' · ' + fmt(m.total_pages) + ' صفحة' : '');
+    const last = libLast();
+    if (last) {
+      const lb = m.books.find(x => x.id === last.id);
+      if (lb) list.insertAdjacentHTML('beforebegin',
+        `<a class="lib-row lib-last" href="#/lib/${lb.id}"><span class="t">متابعة القراءة: ${esc(lb.title || '')}</span>
+         <span class="a">${esc((lb.authors || []).join('، '))}</span></a>`);
+    }
+    const draw = () => {
+      const term = (LIB_Q || '').trim();
+      const f = term ? m.books.filter(b => (b.title || '').includes(term) || (b.authors || []).join(' ').includes(term)) : m.books;
+      list.innerHTML = f.slice(0, 80).map(b => `
+        <a class="lib-row" href="#/lib/${b.id}">
+          <span class="t">${esc(b.title || '')}</span>
+          <span class="a">${esc((b.authors || []).join('، '))}${b.pages ? ' · ' + fmt(b.pages) + ' صفحة' : ' · بلا نص'}</span>
+        </a>`).join('') + (f.length > 80 ? `<div class="lib-more">وضّح البحث لترى غيره (${fmt(f.length)} نتيجة)</div>` : '');
+    };
+    draw();
+    q.addEventListener('input', () => { LIB_Q = q.value; draw(); });
+  }).catch(e => {
+    cnt.textContent = '';
+    list.innerHTML = `<div class="empty"><div class="big">تعذر فتح المكتبة</div>
+      <p>تحتاج اتصالًا أول مرة لجلب الفهرس (${esc(String(e.message || e))}).</p>
+      <button class="btn ghost" onclick="location.reload()">حاول مرة أخرى</button></div>`;
+  });
+}
+
+async function viewLibBook(seq, put, id) {
+  put(`<div class="wrap lib-read"><div id="libPages"></div></div>`);
+  const pagesEl = $('#libPages');
+  const titleEl = $('#libTitle'), subEl = $('#libSub');
+  const m = await libManifest();
+  const b = m.books.find(x => x.id === id);
+  if (!b) { put('<div class="wrap"><div class="empty"><div class="big">الكتاب غير موجود</div></div></div>'); return; }
+  titleEl.textContent = b.title || '';
+  subEl.textContent = (b.authors || []).join('، ') + (b.pages ? ' · ' + fmt(b.pages) + ' صفحة' : '');
+  if (!b.pages) {
+    pagesEl.innerHTML = `<div class="note">هذا الكتاب مُدرج في الفهرس لكن نصه غير موجود في أرشيف الشاملة نفسه. لم نضع نصًا من عندنا.</div>`;
+    return;
+  }
+  const url = LIB_BASE + b.file;
+  const cache = await caches.open(LIB_CACHE);
+  const t0 = performance.now();
+  let shown = 0, first = 0, count = 0, text = '', started = false, i = 0;
+  let blank = 0, leadBlank = 0, firstText = false, foot = 0;
+  const add = (p) => {
+    const txt = p[1] || '';
+    const has = !!txt.trim();
+    if (!has) blank++;
+    if (!has && !firstText) { leadBlank++; return; }
+    if (has && !firstText) {
+      firstText = true;
+      if (leadBlank) pagesEl.insertAdjacentHTML('beforeend',
+        `<div class="lib-lead">يبدأ النص من الصفحة ${fmt(p[0])}، والصفحات ${fmt(leadBlank)} قبله بلا نص في المصدر</div>`);
+    }
+    if (shown >= 60) return;
+    if (p[2]) foot++;
+    pagesEl.insertAdjacentHTML('beforeend',
+      '<div class="lb-pg"><span class="lb-pn">' + fmt(p[0]) + '</span>' +
+      (has ? '<p class="lb-p">' + libPage(txt) + '</p>' : '<p class="lb-p lb-empty">بلا نص في المصدر</p>') +
+      libFoot(p[2]) + '</div>');
+    shown++;
+    const pg = pagesEl.lastElementChild;
+    if (pg) libStack(pg);
+  };
+  const emit = () => {
+    while (true) {
+      if (!started) { const k = text.indexOf('"pages":['); if (k < 0) { if (text.length > 8192) text = text.slice(-8192); return; } text = text.slice(k + 9); started = true; }
+      while (i < text.length && (text[i] === ',' || text[i] === ' ' || text[i] === '\n' || text[i] === '\r')) i++;
+      if (i >= text.length || text[i] === ']') return;
+      if (text[i] !== '[') return;
+      let j = i + 1, inStr = false, escd = false;
+      for (; j < text.length; j++) {
+        const c = text[j];
+        if (inStr) { if (escd) escd = false; else if (c === '\\') escd = true; else if (c === '"') inStr = false; }
+        else if (c === '"') inStr = true; else if (c === ']') break;
+      }
+      if (j >= text.length) return;
+      const raw = text.slice(i, j + 1); i = j + 1;
+      let p; try { p = JSON.parse(raw); } catch (e) { return; }
+      count++;
+      if (!first) first = performance.now();
+      add(p);
+      if (i > 200000) { text = text.slice(i); i = 0; }
+    }
+  };
+  const hit = await cache.match(url);
+  if (hit) {
+    text = await new Response(new Blob([await hit.arrayBuffer()]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+    emit();
+    if (!first) first = performance.now();
+    const el = performance.now() - t0;
+    if (seq === renderSeq) pagesEl.insertAdjacentHTML('afterbegin',
+      `<div class="lib-stat">محفوظ على الجهاز · ${fmt(count)} صفحة${blank ? ' · ' + fmt(blank) + ' بلا نص في المصدر' : ''}</div>`);
+    libLast({ id: b.id, title: b.title });
+    return;
+  }
+  let res;
+  try { res = await fetch(url); } catch (e) { pagesEl.innerHTML = '<div class="note">لا اتصال، ولم يُفتح هذا الكتاب قبلًا على هذا الجهاز.</div>'; return; }
+  if (!res.ok) { pagesEl.innerHTML = '<div class="note">تعذر جلب الكتاب (' + res.status + ').</div>'; return; }
+  const [s1, s2] = res.body.tee();
+  const parts = []; let total = 0;
+  const collect = (async () => {
+    const r = s2.getReader();
+    while (true) { const { value, done } = await r.read(); if (done) break; parts.push(value); total += value.byteLength; }
+  })();
+  const reader = s1.pipeThrough(new DecompressionStream('gzip')).getReader();
+  const dec = new TextDecoder();
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    text += dec.decode(value, { stream: true });
+    emit();
+    if (!first && seq === renderSeq && count > 0) {
+      pagesEl.insertAdjacentHTML('afterbegin',
+        `<div class="lib-stat" id="libStat">أول صفحة بعد ${fmt(Math.round(first - t0))} ms · يُكمل التحميل…</div>`);
+    }
+  }
+  text += dec.decode(); emit();
+  await collect;
+  const all = new Uint8Array(total); let off = 0;
+  for (const p of parts) { all.set(p, off); off += p.byteLength; }
+  const ok = (await libSha(all.buffer)) === b.file_sha256;
+  const el = performance.now() - t0;
+  if (!ok) {
+    pagesEl.innerHTML = '<div class="note">البصمة لا تطابق الفهرس، فلم نعرض النص ولم نخزّنه.</div>';
+    return;
+  }
+  await cache.put(url, new Response(all)).catch(() => {});
+  const st = $('#libStat');
+  const line = `أول صفحة بعد ${fmt(Math.round(first - t0))} ms · ${fmt(count)} صفحة${blank ? ' · ' + fmt(blank) + ' بلا نص في المصدر' : ''} · البصمة مطابقة`;
+  libLast({ id: b.id, title: b.title });
+  if (st) st.textContent = line;
+  else pagesEl.insertAdjacentHTML('afterbegin', `<div class="lib-stat">${line}</div>`);
+}
