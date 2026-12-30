@@ -153,6 +153,7 @@ export class Player {
     this.playing = false;
     this.paused = false;
     this.stopFlag = false;
+    this.run = 0;                 /* bumped by every speak() and every stop(): a stale run must not touch the UI */
     this.words = [];
     this.raf = null;
   }
@@ -172,6 +173,7 @@ export class Player {
     /* a stop that ended the last run must not silence this one: clear it before the guard below, so only
        a stop issued while this run is starting cancels it */
     this.stopFlag = false;
+    const run = (this.run = (this.run || 0) + 1);
     const v = await prepareVoice(handlers.onProgress);
     if (this.stopFlag) return;
     const ctx = this.ensureCtx();
@@ -212,7 +214,7 @@ export class Player {
 
     const producer = (async () => {
       for (const part of texts) {
-        if (this.stopFlag) break;
+        if (this.stopFlag || run !== this.run) break;
         if (part.gapBefore) this.nextTime += part.gapBefore;
         const prepped = prepText(part.text);
         let cursor = 0;                       // how many spoken words of this part we have handed out
@@ -224,10 +226,10 @@ export class Player {
         }
         for (let ci = 0; ci < chunks.length; ci++) {
           const chunk = chunks[ci];
-          if (this.stopFlag) break;
+          if (this.stopFlag || run !== this.run) break;
           if (v.id === 'remote' && chunks[ci + 1]) prefetchRemote(chunks[ci + 1], null);
           for await (const piece of v.stream(chunk, { speed, sentenceGap: gap, stretch })) {
-            if (this.stopFlag) break;
+            if (this.stopFlag || run !== this.run) break;
             if (piece.words) {
               for (const w of piece.words) {
                 const k = cursor++;
@@ -245,6 +247,7 @@ export class Player {
     })();
 
     const pump = () => {
+      if (run !== this.run) return;         /* a newer run, or a stop, owns the clock now */
       while (queue.length) schedule(queue.shift());
       if (this.stopFlag) return;
       if (producerDone && this.nextTime <= ctx.currentTime + 0.05 && this.srcs.size === 0) {
@@ -300,6 +303,7 @@ export class Player {
 
   stop() {
     this.stopFlag = true;
+    this.run = (this.run || 0) + 1;        /* retire the pump of the run we are stopping */
     this.playing = false;
     this.paused = false;
     if (this.raf) cancelAnimationFrame(this.raf);
