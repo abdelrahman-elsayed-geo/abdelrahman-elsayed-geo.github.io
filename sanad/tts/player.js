@@ -7,6 +7,7 @@
 //
 // The model downloads once (resumable, cancellable), is cached in Cache Storage, and then works offline.
 import { prepText } from './prep.js';
+import { createRemoteVoice, serviceReady, prefetch as prefetchRemote } from './remote.js';
 import { VOICES } from './voices.js';
 
 const ORT_URL = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.webgpu.min.mjs';
@@ -92,6 +93,20 @@ export function prepareVoice(onProgress) {
   if (voice) return Promise.resolve(voice);
   if (loading) return loading;
   loading = (async () => {
+    /* the service first: nothing to download, and the same voice on every device */
+    try {
+      if (await serviceReady()) {
+        voice = createRemoteVoice(null);
+        active = { id: 'remote', name: 'سند', device: 'server', why: null };
+        diag.engine = 'سند — خدمة';
+        diag.device = 'server';
+        diag.webgpu = false;
+        saveDiag();
+        try { onProgress && onProgress({ stage: 'ready', voice: 'remote' }); } catch (e) {}
+        return voice;
+      }
+    } catch (e) {}
+    try { onProgress && onProgress({ stage: 'fallback', why: 'service unreachable' }); } catch (e) {}
     const ok = await webgpuReady();
     if (ok) {
       try {
@@ -166,7 +181,7 @@ export class Player {
     this.onState = handlers.onState || null;
 
     const id = active ? active.id : null;
-    const gap = id === PREFERRED ? 0 : sentenceGap;      // Bayan: one take per sentence, joined back to back
+    const gap = (id === PREFERRED || id === 'remote') ? 0 : sentenceGap;      // Bayan: one take per sentence, joined back to back
     const stretch = !!(id && VOICES[id] && VOICES[id].stretch);
 
     const queue = [];
@@ -198,8 +213,16 @@ export class Player {
         if (part.gapBefore) this.nextTime += part.gapBefore;
         const prepped = prepText(part.text);
         let cursor = 0;                       // how many spoken words of this part we have handed out
-        for (const chunk of chunkText(prepped.text)) {
+        const chunks = chunkText(prepped.text);
+        /* the very first sound should come as fast as the service allows: open with a short piece */
+        if (part === texts[0] && chunks.length && chunks[0].length > 90) {
+          const cut = chunks[0].lastIndexOf(' ', 90);
+          if (cut > 30) { chunks.splice(0, 1, chunks[0].slice(0, cut), chunks[0].slice(cut + 1)); }
+        }
+        for (let ci = 0; ci < chunks.length; ci++) {
+          const chunk = chunks[ci];
           if (this.stopFlag) break;
+          if (v.id === 'remote' && chunks[ci + 1]) prefetchRemote(chunks[ci + 1], null);
           for await (const piece of v.stream(chunk, { speed, sentenceGap: gap, stretch })) {
             if (this.stopFlag) break;
             if (piece.words) {
@@ -209,6 +232,7 @@ export class Player {
                 w.span = !!part.span;
               }
             }
+            try { handlers.onPiece && handlers.onPiece(piece); } catch (e) {}
             audioSec += (piece.audio.length / (piece.sampleRate || 22050));
             queue.push(piece);
           }
