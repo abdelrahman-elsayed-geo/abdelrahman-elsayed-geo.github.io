@@ -643,11 +643,11 @@ async function viewHadith(seq, put, id, n) {
     <div id="chainSlot"></div>
     <div class="grades">
       <h3>أحكام المحدثين كما وردت في المصدر</h3>
-      ${grades || '<div class="grade none">لم يُنقل حكم لهذا الحديث في المصدر.</div>'}
+      ${grades || '<div class="grade none">لا يذكر مصدرنا حكمًا خاصًا بهذا الحديث.</div>'}
     </div>
     <div class="meta-block">
       ${refLine}
-      ${sunnah ? `<div class="meta-row"><b>للمراجعة:</b><a href="${sunnah}" target="_blank" rel="noopener">sunnah.com</a></div>` : ''}
+      ${sunnah ? `<div class="meta-row"><b>قارن النص في الموقع:</b><a href="${sunnah}" target="_blank" rel="noopener">sunnah.com</a></div>` : ''}
     </div>
     <div class="actions">
       <button class="act" id="cpBtn">${I.copy} نسخ</button>
@@ -739,7 +739,7 @@ function viewAbout(seq, put) {
       <div class="meta">الحديث النبوي من مصدره</div></div>
 
     <div class="textcard" style="padding:16px">
-      <p style="margin:0 0 12px">سند قارئ للحديث النبوي: يعرض النصوص كما وردت في مصدرها، بلا شرح ولا فتوى ولا إعادة صياغة.
+      <p style="margin:0 0 12px">سند تطبيق لقراءة الحديث النبوي: يعرض النصوص كما وردت في كتبها، بلا شرح ولا فتوى ولا إعادة صياغة.
       كل حديث هنا منقول حرفيًا، وأحكام المحدثين معروضة كما وردت.</p>
       <p style="margin:0 0 12px"><b>الكتب:</b> ${lib.books.map(b => esc(b.title) + ' (' + fmt(b.count) + ')').join(' · ')}.
       الإجمالي ${arCount(lib.total, 'hadith')}.</p>
@@ -1113,7 +1113,7 @@ async function viewSearch(seq, put, q) {
       box.innerHTML = `<div class="empty"><div class="big">لا نتائج</div><p>جرّب كلمة واحدة أقصر، أو صيغة أخرى.</p></div>`;
       return;
     }
-    box.innerHTML = `<div class="rescount">${arCount(list.length, 'natija')}${list.length === 40 ? ' (الأولى)' : ''}</div>` +
+    box.innerHTML = `<div class="rescount">${arCount(list.length, 'natija')}${list.length === 40 ? '، نعرض الأولى منها' : ''}</div>` +
       list.map(([gid, sc]) => {
         const L = locate(gid); if (!L) return '';
         const b = bookOf(L.book);
@@ -1177,6 +1177,8 @@ addEventListener('offline', () => toast('أنت بدون اتصال — الكت
 
 /* ---------------- isnad chains & narrators ---------------- */
 const PH = { 30000: 'موضع انقطاع', 30001: 'موضع تعليق', 30002: 'موضع إرسال', 1131: 'اسم مبهم' };
+/* words that stand for a relation in a chain («أبيه» = his father), never a named man: shown dashed, no verdict */
+const KIN = /^(أبيه|أبوه|أباهم|جده|جده\s|عمه|عمته|أمه|أخيه|أخوه|جدته|مولاه|مولاها)$/;
 const N = { dir: null, dirLoading: null, dirById: null, kg: new Map(), chains: new Map(), stats: null };
 
 async function chainFor(bid, n) {
@@ -1235,10 +1237,10 @@ function chainBlock(chain) {
   const nodes = chain.slice(1);
   if (!nodes.length) return '';
   const rows = nodes.map(id => {
-    const ph = !!PH[id];
     const r = narRow(id);
+    const ph = !!PH[id] || KIN.test((r && (r[1] || r[2])) || '');
     const companion = r && r[4] === 1;
-    const label = ph ? PH[id] : narName(id);
+    const label = ph ? (PH[id] || (r && r[1]) || 'قريب') : narName(id);
     return `<a class="cn${ph ? ' ph' : ''}${companion ? ' sahabi' : ''}" ${ph ? '' : `href="#/n/${id}"`} data-id="${id}">
       <span class="dot"></span>
       <span class="nm">${esc(label)}</span>
@@ -1265,18 +1267,18 @@ async function viewNarrator(seq, put, id) {
   const nid = +id;
   const name = rec?.s || r[1] || r[2] || '#' + id;
   const full = rec?.f || '';
-  const death = rec?.d ? 'سنة ' + rec.d + ' هـ' : '';
+  const death = rec?.d ? 'توفي سنة ' + rec.d + ' هـ' : '';
   const dr = rec?.dr || '';
   const tab = r[4] ? 'الطبقة ' + r[4] : '';
   const chainsCount = r[5] || 0;
   const teachers = r[8] || 0, students = r[9] || 0;
   const quotes = (rec?.q || []).map(([c, t]) => `<blockquote class="quote"><p>${esc(t)}</p><cite>${esc(c)}</cite></blockquote>`).join('');
-  const isPh = !!PH[nid];
+  const isPh = !!PH[nid] || KIN.test((r && (r[1] || r[2])) || '');
   const hadiths = await narHadiths(id);
   if (seq !== renderSeq) return;
   const rows = hadiths.slice(0, 30).map(([bi, hn]) => {
     const b = S.lib.books[bi];
-    return `<a class="hrow" href="#/h/${b.id}/${hn}"><span class="b">${esc(b.title)}</span><span class="n">${fmt(hn)}</span></a>`;
+    return `<a class="hrow" href="#/h/${b.id}/${hn}"><span class="b">${esc(b.title)}، حديث ${fmt(hn)}</span><span class="n">${I.back}</span></a>`;
   }).join('');
 
   put(`<div class="wrap">
@@ -1290,19 +1292,21 @@ async function viewNarrator(seq, put, id) {
         ${tab ? `<span>${esc(tab)}</span>` : ''}
       </div>
     </div>
-    ${isPh ? `<div class="note">هذا الموضع ليس راويًا: ${esc(PH[nid])}. يظهر في الأسانيد كعلامة على الانقطاع أو الإرسال أو التعليق، ولا يُنسب إليه حكم.</div>` : ''}
-    ${rec?.v ? `<div class="verdict"><div class="v">${esc(rec.v)}</div><div class="vc">${rec.vc ? 'قاله: ' + esc(rec.vc) : 'من غير تعيين قائل في المصدر'}</div></div>` : '<div class="note">لا يوجد حكم منقول لهذا الراوي في المصدر.</div>'}
+    ${isPh ? `<div class="note">${PH[nid]
+      ? 'هذا الموضع ليس راويًا: ' + esc(PH[nid]) + '. يظهر في الأسانيد كعلامة على الانقطاع أو الإرسال أو التعليق، ولا يُنسب إليه حكم.'
+      : 'هذا الموضع في الإسناد يقول «' + esc((r && r[1]) || '') + '» أي قريبٌ للمذكور قبله، ولا يسمّي راويًا بعينه. والاسم الكامل المذكور هنا من المصدر، ولا يطابقه.'}</div>` : ''}
+    ${isPh ? '' : rec?.v ? `<div class="verdict"><div class="v">${esc(rec.v)}</div><div class="vc">${rec.vc ? 'قاله: ' + esc(rec.vc) : 'من غير تعيين قائل في المصدر'}</div></div>` : '<div class="note">لا يوجد حكم منقول لهذا الراوي في المصدر.</div>'}
     <div class="nar-facts">
-      <div><span>ورد في</span><b>${arCount(chainsCount, 'isnad')}</b></div>
-      <div><span>أخذ عن</span><b>${arCount(teachers, 'shaykh')}</b></div>
-      <div><span>أخذوا عنه</span><b>${arCount(students, 'rawi')}</b></div>
+      <div><span>ذُكر في</span><b>${arCount(chainsCount, 'isnad')}</b></div>
+      <div><span>روى عن</span><b>${arCount(teachers, 'shaykh')}</b></div>
+      <div><span>روى عنه</span><b>${arCount(students, 'rawi')}</b></div>
     </div>
     <p class="small muted" style="margin:8px 2px 0">هذه الأعداد من الأسانيد في هذه المكتبة، لا من كتب التراجم.</p>
     ${quotes ? `<div class="section-h"><h2>ما قاله العلماء فيه</h2></div><div class="quotes">${quotes}</div>` : ''}
     <div class="section-h"><h2>في كتب الرجال</h2></div>
     <div id="rijalBox"><div class="sk sk-card" style="height:80px"></div></div>
     ${isPh ? '' : `<div class="section-h"><h2>في الشبكة</h2></div>
-    <a class="btn ghost" href="#/net/${id}">اعرض شبكته</a>`}
+    <a class="btn ghost" href="#/net/${id}">شيوخه وتلاميذه</a>`}
     ${hadiths.length ? `<div class="section-h"><h2>أحاديثه</h2><span class="hint">${arCount(hadiths.length, 'hadith')}</span></div>
       <div class="hrows">${rows}</div>${hadiths.length > 30 ? '<p class="small muted center">أول ' + arCount(30, 'hadith') + '</p>' : ''}` : ''}
     <p class="credit">بيانات الرواة من «الجامع — Hadith Knowledge Graph» · رخصة CC BY 4.0</p>
@@ -1319,6 +1323,21 @@ async function viewNarrator(seq, put, id) {
         return;
       }
       const shown = RJ.books.filter(([k]) => rj[k]);
+      /* if the quoted verdict and the quoted entry disagree, say so instead of letting one speak for both */
+      const vb = document.querySelector('.verdict .v');
+      if (vb && rec && rec.v) {
+        const v = String(rec.v).trim();
+        const has = shown.some(([k]) => String((rj[k] || {}).text || '').includes(v));
+        if (!has) {
+          const vc = document.querySelector('.verdict');
+          if (vc && !vc.querySelector('.vnote')) {
+            const p2 = document.createElement('div');
+            p2.className = 'vnote small muted';
+            p2.textContent = 'عبارة الحكم أعلاه كما وردت في المصدر المذكور، ونص الترجمة في كتب الرجال أدناه قد يخالفها؛ كلاهما معروض كما ورد.';
+            vc.appendChild(p2);
+          }
+        }
+      }
       box.innerHTML = shown.map(([k, label]) => {
         const e = rj[k] || {};
         return `<article class="rjentry">
@@ -1405,7 +1424,7 @@ async function viewNet(seq, put, id) {
   put(`<div class="wrap">
     <div class="net-head">
       ${id ? `<h1 class="compact">شبكة الرواة</h1>` : `<h1>شبكة الرواة</h1>
-      <p class="small muted">اختر راويًا لترى من أخذ عنه ومن أخذ عنه.</p>
+      <p class="small muted">اختر راويًا لترى عمّن روى، ومن روى عنه.</p>
       <div class="sinput" style="margin-top:10px">${I.search}
         <input id="nq" type="search" placeholder="ابحث باسم راوٍ…" autocomplete="off" aria-label="بحث في الرواة">
       </div>`}
@@ -1785,7 +1804,7 @@ function stopSpeech() {
   spLabel('');
 }
 function listenBar() {
-  const rateLabel = () => 'السرعة ' + (SP.rate === 1 ? '١٫٠×' : (SP.rate === 1.2 ? '١٫٢×' : SP.rate === 1.4 ? '١٫٤×' : SP.rate === 0.85 ? '٠٫٨٥×' : '٠٫٧×'));
+  const rateLabel = () => 'السرعة: ' + (SP.rate === 1 ? 'عادية' : SP.rate === 1.2 ? 'أسرع قليلًا' : SP.rate === 1.4 ? 'أسرع' : SP.rate === 0.85 ? 'أبطأ قليلًا' : 'أبطأ');
   const gapLabel = () => SP.gap === 0 ? 'وقفة بين الإسناد والمتن: لا' : SP.gap < 1 ? 'وقفة بين الإسناد والمتن: قصيرة' : 'وقفة بين الإسناد والمتن: طويلة';
   return `<div class="listen">
     <div class="lrow">
@@ -1800,7 +1819,7 @@ function listenBar() {
     <div class="lbar"><i id="spBar"></i></div>
     <p class="l-note" id="spNote"></p>
   </div>
-  <p class="credit" style="margin-top:6px">الصوت من محرّك نطق عربي يعمل داخل التطبيق (Piper — صوت كريم)، ويُنزَّل مرة واحدة ثم يعمل بدون نت. إن تعذّر، يُقرأ بصوت الهاتف. التفاصيل والتراخيص في «عن سند».</p>`;
+  <p class="credit" style="margin-top:6px">قراءة بصوت آلي، وقد تخطئ في النطق. المصادر والتراخيص في «عن سند».</p>`;
 }
 
 /* --- word highlighting: wrap the matn in spans and follow the model's own word times --- */
@@ -1935,7 +1954,7 @@ function wireListen(matn, isnad) {
   SP.matnText = matn || '';
   SP.isnadText = isnad || '';
   const rates = SP_RATES, gapVals = SP_GAPS;
-  const label = () => 'السرعة ' + (SP.rate === 1 ? '١٫٠×' : SP.rate === 1.2 ? '١٫٢×' : SP.rate === 1.4 ? '١٫٤×' : SP.rate === 0.85 ? '٠٫٨٥×' : '٠٫٧×');
+  const label = () => 'السرعة: ' + (SP.rate === 1 ? 'عادية' : SP.rate === 1.2 ? 'أسرع قليلًا' : SP.rate === 1.4 ? 'أسرع' : SP.rate === 0.85 ? 'أبطأ قليلًا' : 'أبطأ');
   rate.onclick = () => {
     const i = rates.indexOf(SP.rate);
     SP.rate = rates[(i + 1) % rates.length];
