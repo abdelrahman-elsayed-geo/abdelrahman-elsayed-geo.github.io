@@ -827,6 +827,8 @@ function viewAbout(seq, put) {
       ${lib.books.map(b => `${b.id}: ${(src.sha256[b.id] || '').slice(0, 16)}…`).join('<br>')}
     </div>
 
+    <div class="note" id="libHash" style="font-size:.72rem;direction:ltr;text-align:left;word-break:break-all;margin-top:6px">…</div>
+
     <div class="section-h"><h2>الكود</h2></div>
     <a class="hrow" href="${repo}" target="_blank" rel="noopener">
       <span class="b" style="direction:ltr;word-break:break-all;font-size:.78rem">github.com/abdelrahman-elsayed-geo/abdelrahman-elsayed-geo.github.io</span>
@@ -838,6 +840,20 @@ function viewAbout(seq, put) {
     <div class="hr"></div>
     <p class="small muted center">سند · إصدار ١٫٠</p>
   </div>`);
+  libManifest().then(async mm => {
+    try {
+      const cache = await caches.open(LIB_CACHE);
+      const key = LIB_BASE + 'manifest.json.gz';
+      let buf = null;
+      const hit = await cache.match(key);
+      if (hit) buf = await hit.arrayBuffer();
+      else { const r = await fetch(key); if (r.ok) buf = await r.arrayBuffer(); }
+      if (!buf) return;
+      const h = await libSha(buf);
+      const el = $('#libHash');
+      if (el) el.textContent = 'الشاملة · sanad-library · manifest.json.gz sha256 ' + h + ' · ' + fmt(mm.count) + ' books · ' + fmt(mm.total_pages) + ' pages';
+    } catch (e) {}
+  }).catch(() => {});
   const all = $('#dlAll');
   if (all) all.onclick = async () => {
     openSheet(`<h3>تحميل المكتبة</h3><p class="small muted">نحفظ كل الكتب على جهازك.</p>
@@ -2284,6 +2300,15 @@ function viewLibrary(seq, put) {
   libManifest().then(m => {
     if (seq !== renderSeq) return;
     cnt.textContent = arCount(m.count, 'kitab') + (m.total_pages ? ' · ' + fmt(m.total_pages) + ' صفحة' : '');
+    const marks = libMarks();
+    if (marks.length) {
+      const rows = marks.map(x => {
+        const mb = m.books.find(y => y.id === x.id);
+        return `<a class="lib-row lib-mark" href="#/lib/${x.id}"><span class="t">${esc(mb ? mb.title : (x.title || ''))}</span>
+          <span class="a">صفحة ${fmt(x.page)}</span></a>`;
+      }).join('');
+      list.insertAdjacentHTML('beforebegin', `<div class="lib-mhead">العلامات</div><div class="lib-marks">${rows}</div>`);
+    }
     const last = libLast();
     if (last) {
       const lb = m.books.find(x => x.id === last.id);
@@ -2310,9 +2335,54 @@ function viewLibrary(seq, put) {
   });
 }
 
+/* موضع القراءة والعلامات: لكل كتاب صفحته، ويحفظها الجهاز */
+function libPos() { try { return JSON.parse(localStorage.getItem('sanad.lib.pos') || '{}'); } catch (e) { return {}; } }
+function libSetPos(id, page) {
+  try {
+    const p = libPos(); p[id] = { page: page, t: Date.now() };
+    const ks = Object.keys(p).sort((a, b) => p[b].t - p[a].t).slice(0, 60);
+    const out = {}; for (const k of ks) out[k] = p[k];
+    localStorage.setItem('sanad.lib.pos', JSON.stringify(out));
+  } catch (e) {}
+}
+function libMarks() { try { return JSON.parse(localStorage.getItem('sanad.lib.marks') || '[]'); } catch (e) { return []; } }
+function libMark(id, title, page) {
+  const m = libMarks().filter(x => !(x.id === id && x.page === page));
+  m.unshift({ id: id, title: title, page: page, t: Date.now() });
+  try { localStorage.setItem('sanad.lib.marks', JSON.stringify(m.slice(0, 60))); } catch (e) {}
+}
+function libUnmark(id, page) {
+  try { localStorage.setItem('sanad.lib.marks', JSON.stringify(libMarks().filter(x => !(x.id === id && x.page === page)))); } catch (e) {}
+}
+
+/* فهرس الكتاب من عناوينه المخزّنة في المصدر */
+function libTocOf(pages) {
+  const out = [];
+  for (const p of pages) {
+    const t = p[1] || '';
+    const re = /<span data-type=["']title["'][^>]*>([\s\S]*?)<\/span>/g;
+    let m;
+    while ((m = re.exec(t))) {
+      const plain = m[1].replace(/<[^>]*>/g, '').replace(/^\[|\]$/g, '').trim();
+      if (plain) out.push({ page: p[0], text: plain });
+    }
+  }
+  return out;
+}
+
 async function viewLibBook(seq, put, id) {
-  put(`<div class="wrap lib-read"><div id="libPages"></div></div>`);
-  const pagesEl = $('#libPages');
+  put(`<div class="wrap lib-read">
+    <div class="lib-tools">
+      <button class="btn ghost" id="libTocBtn">الفهرس</button>
+      <button class="btn ghost" id="libGoBtn">صفحة</button>
+      <button class="btn ghost" id="libMarkBtn">علامة</button>
+    </div>
+    <div class="lib-stat" id="libStat">نفتح الكتاب…</div>
+    <div id="libPrev"></div>
+    <div id="libPages"></div>
+    <div id="libMore"></div>
+  </div>`);
+  const pagesEl = $('#libPages'), moreEl = $('#libMore'), prevEl = $('#libPrev');
   const titleEl = $('#libTitle'), subEl = $('#libSub');
   const m = await libManifest();
   const b = m.books.find(x => x.id === id);
@@ -2326,31 +2396,193 @@ async function viewLibBook(seq, put, id) {
   const url = LIB_BASE + b.file;
   const cache = await caches.open(LIB_CACHE);
   const t0 = performance.now();
-  let shown = 0, first = 0, count = 0, text = '', started = false, i = 0;
-  let blank = 0, leadBlank = 0, firstText = false, foot = 0;
-  const add = (p) => {
-    const txt = p[1] || '';
-    const has = !!txt.trim();
-    if (!has) blank++;
-    if (!has && !firstText) { leadBlank++; return; }
-    if (has && !firstText) {
-      firstText = true;
-      if (leadBlank) pagesEl.insertAdjacentHTML('beforeend',
-        `<div class="lib-lead">يبدأ النص من الصفحة ${fmt(p[0])}، والصفحات ${fmt(leadBlank)} قبله بلا نص في المصدر</div>`);
+  const all = [];          /* كل صفحة كما وردت، بالترتيب */
+  let idx = 0;             /* ما رُسم منها */
+  let first = 0, text = '', started = false, i = 0, blank = 0, firstText = false, leadBlank = 0, blankTotal = 0;
+  let loaded = false;
+
+  let startIdx = 0;       /* أول صفحة في النافذة المعروضة */
+  const renderNext = (n) => {
+    let drawn = 0;
+    while (idx < all.length && drawn < (n || 40)) {
+      const p = all[idx];
+      const txt = p[1] || '';
+      const has = !!txt.trim();
+      if (!has) {
+        blank++;
+        let j = idx + 1;
+        while (j < all.length && !(all[j][1] || '').trim()) j++;
+        if (!firstText) { leadBlank += j - idx; idx = j; continue; }
+        const from = p[0], to = all[j - 1][0];
+        pagesEl.insertAdjacentHTML('beforeend',
+          `<div class="lb-pg lb-blank"><span class="lb-pn">${fmt(from)}</span>
+           <p class="lb-p lb-empty">${from === to ? 'صفحة بلا نص في المصدر' : 'الصفحات ' + fmt(from) + '–' + fmt(to) + ' بلا نص في المصدر'}</p></div>`);
+        idx = j; drawn++;
+        continue;
+      }
+      if (!firstText) {
+        firstText = true;
+        if (leadBlank) pagesEl.insertAdjacentHTML('beforeend',
+          `<div class="lib-lead">يبدأ النص من الصفحة ${fmt(p[0])}، والصفحات ${fmt(leadBlank)} قبله بلا نص في المصدر</div>`);
+      }
+      pagesEl.insertAdjacentHTML('beforeend',
+        `<div class="lb-pg" data-page="${p[0]}"><span class="lb-pn">${fmt(p[0])}</span>
+         <p class="lb-p">${libPage(txt)}</p>${libFoot(p[2])}</div>`);
+      const pg = pagesEl.lastElementChild;
+      if (pg) libStack(pg);
+      idx++; drawn++;
     }
-    if (shown >= 60) return;
-    if (p[2]) foot++;
-    pagesEl.insertAdjacentHTML('beforeend',
-      '<div class="lb-pg"><span class="lb-pn">' + fmt(p[0]) + '</span>' +
-      (has ? '<p class="lb-p">' + libPage(txt) + '</p>' : '<p class="lb-p lb-empty">بلا نص في المصدر</p>') +
-      libFoot(p[2]) + '</div>');
-    shown++;
-    const pg = pagesEl.lastElementChild;
-    if (pg) libStack(pg);
+    const left = all.length - idx;
+    moreEl.innerHTML = left > 0 && loaded
+      ? `<button class="btn ghost lib-more" id="libMoreBtn">المزيد · بقي ${fmt(left)} صفحة</button>`
+      : (loaded && idx ? `<div class="lib-end">انتهى الكتاب · ${fmt(all.length)} صفحة</div>` : '');
+    const btn = $('#libMoreBtn');
+    if (btn) btn.onclick = () => { renderNext(60); observe(); };
+    prevEl.innerHTML = startIdx > 0
+      ? `<button class="btn ghost lib-more" id="libPrevBtn">الصفحات السابقة</button>` : '';
+    const pb = $('#libPrevBtn');
+    if (pb) pb.onclick = () => renderWindow(Math.max(0, startIdx - 40), true);
+    updateStat();
   };
-  const emit = () => {
+  const renderWindow = (from, back) => {
+    pagesEl.innerHTML = '';
+    startIdx = Math.max(0, Math.min(from, all.length - 1));
+    idx = startIdx;
+    firstText = true; leadBlank = 0;
+    renderNext(40);
+    if (back) { const last = pagesEl.lastElementChild; if (last) last.scrollIntoView({ block: 'end' }); }
+    else window.scrollTo(0, 0);
+    observe();
+  };
+  const observe = () => {
+    if (!('IntersectionObserver' in window)) return;
+    if (io) io.disconnect();
+    io = new IntersectionObserver((es) => {
+      if (es.some(e => e.isIntersecting) && idx < all.length) renderNext(40);
+    }, { rootMargin: '600px' });
+    if (moreEl) io.observe(moreEl);
+  };
+  let io = null;
+
+  const currentPage = () => {
+    const pgs = pagesEl.querySelectorAll('.lb-pg');
+    let cur = null, first = null;
+    for (const el of pgs) {
+      const n = +el.dataset.page;
+      if (n && first === null) first = n;
+      if (el.getBoundingClientRect().top <= 90) cur = n || cur; else break;
+    }
+    return cur || first;
+  };
+  const updateStat = () => {
+    const st = $('#libStat');
+    if (!st) return;
+    st.textContent = idx >= all.length && loaded
+      ? `${fmt(all.length)} صفحة${blankTotal ? ' · ' + fmt(blankTotal) + ' بلا نص في المصدر' : ''} · البصمة مطابقة`
+      : (first ? `أول صفحة بعد ${fmt(Math.round(first - t0))} ms · ${fmt(idx)} من ${fmt(all.length)} صفحة` : 'نفتح الكتاب…');
+  };
+  const jumpTo = (page) => {
+    let k = all.findIndex(p => p[0] >= page);
+    if (k < 0) k = all.length - 1;
+    if (!(k >= startIdx && k < idx)) renderWindow(Math.max(0, k - 2), false);
+    const els = pagesEl.querySelectorAll('.lb-pg[data-page]');
+    let target = null;
+    for (const el of els) { if (+el.dataset.page >= all[k][0]) { target = el; break; } }
+    if (!target) target = els[0] || null;
+    if (target) { target.scrollIntoView({ block: 'start' }); window.scrollBy(0, -74); return true; }
+    return false;
+  };
+
+  /* الفهرس والصفحة والعلامة */
+  const openToc = () => {
+    const toc = libTocOf(all);
+    const rows = toc.length
+      ? toc.map(t => `<button class="lib-tocrow" data-p="${t.page}"><span class="t">${esc(t.text)}</span><span class="p">${fmt(t.page)}</span></button>`).join('')
+      : '<p class="small muted">لا عناوين مخزّنة في هذا الكتاب.</p>';
+    openSheet(`<h3>فهرس الكتاب</h3><div class="lib-toc">${rows}</div>`);
+    $$('.lib-tocrow').forEach(el => el.onclick = () => { closeSheet(); jumpTo(+el.dataset.p); });
+  };
+  const openGo = () => {
+    const nums = all.map(p => p[0]);
+    openSheet(`<h3>اذهب إلى صفحة</h3>
+      <p class="small muted">صفحات الكتاب من ${fmt(nums[0])} إلى ${fmt(nums[nums.length - 1])}.</p>
+      <input id="libGoInput" type="number" inputmode="numeric" class="chkbox" placeholder="رقم الصفحة">
+      <div style="display:flex;gap:8px;margin-top:10px"><button class="btn" id="libGoDo">اذهب</button>
+      <button class="btn ghost" id="libGoCancel">إلغاء</button></div>`);
+    $('#libGoCancel').onclick = closeSheet;
+    $('#libGoDo').onclick = () => {
+      const v = parseInt($('#libGoInput').value, 10);
+      if (!v) return;
+      closeSheet();
+      let target = nums.find(n => n >= v);
+      if (target === undefined) target = nums[nums.length - 1];
+      jumpTo(target);
+    };
+  };
+  $('#libTocBtn').onclick = () => { if (!loaded) { toastOnce(); } openToc(); };
+  $('#libGoBtn').onclick = () => { if (!loaded) { toastOnce(); } openGo(); };
+  const toastOnce = () => { if (!loaded) openSheet('<h3>لحظة</h3><p class="small muted">نُكمل تحميل الكتاب أولًا.</p>'); };
+  $('#libMarkBtn').onclick = () => {
+    const p = currentPage();
+    if (!p) return;
+    libMark(b.id, b.title || '', p);
+    openSheet(`<h3>حُفظت العلامة</h3><p class="small muted">الصفحة ${fmt(p)} من ${esc(b.title || '')}. تجدها في «الشاملة» تحت العلامات.</p>`);
+  };
+  let saveT = 0;
+  const onScroll = () => {
+    const now = Date.now();
+    if (now - saveT < 1200) return;
+    saveT = now;
+    const p = currentPage();
+    if (p) libSetPos(b.id, p);
+  };
+  window.addEventListener('scroll', onScroll, { passive: true });
+
+  /* التحميل: من الذاكرة إن كان محفوظًا، وإلا من الشبكة مع التحقق */
+  const hit = await cache.match(url);
+  if (hit) {
+    text = await new Response(new Blob([await hit.arrayBuffer()]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  } else {
+    let res;
+    try { res = await fetch(url); } catch (e) {
+      pagesEl.innerHTML = '<div class="note">لا اتصال، ولم يُفتح هذا الكتاب قبلًا على هذا الجهاز.</div>'; return;
+    }
+    if (!res.ok) { pagesEl.innerHTML = '<div class="note">تعذر جلب الكتاب (' + res.status + ').</div>'; return; }
+    const [s1, s2] = res.body.tee();
+    const parts = []; let total = 0;
+    const collect = (async () => {
+      const r = s2.getReader();
+      while (true) { const { value, done } = await r.read(); if (done) break; parts.push(value); total += value.byteLength; }
+    })();
+    const reader = s1.pipeThrough(new DecompressionStream('gzip')).getReader();
+    const dec = new TextDecoder();
     while (true) {
-      if (!started) { const k = text.indexOf('"pages":['); if (k < 0) { if (text.length > 8192) text = text.slice(-8192); return; } text = text.slice(k + 9); started = true; }
+      const { value, done } = await reader.read();
+      if (done) break;
+      text += dec.decode(value, { stream: true });
+      parseInto();
+      if (!first && all.length) { first = performance.now(); renderNext(40); }
+    }
+    text += dec.decode(); parseInto();
+    await collect;
+    const bytes = new Uint8Array(total); let off = 0;
+    for (const p of parts) { bytes.set(p, off); off += p.byteLength; }
+    if ((await libSha(bytes.buffer)) === b.file_sha256) await cache.put(url, new Response(bytes)).catch(() => {});
+    else { pagesEl.innerHTML = '<div class="note">البصمة لا تطابق الفهرس، فلم نعرض النص ولم نخزّنه.</div>'; return; }
+    loaded = true;
+    renderNext(40);
+    finish();
+    return;
+  }
+  parseInto();
+  loaded = true;
+  if (!first) first = performance.now();
+  renderNext(40);
+  finish();
+
+  function parseInto() {
+    if (!started) { const k = text.indexOf('"pages":['); if (k < 0) { if (text.length > 8192) text = text.slice(-8192); return; } text = text.slice(k + 9); started = true; }
+    while (true) {
       while (i < text.length && (text[i] === ',' || text[i] === ' ' || text[i] === '\n' || text[i] === '\r')) i++;
       if (i >= text.length || text[i] === ']') return;
       if (text[i] !== '[') return;
@@ -2363,58 +2595,24 @@ async function viewLibBook(seq, put, id) {
       if (j >= text.length) return;
       const raw = text.slice(i, j + 1); i = j + 1;
       let p; try { p = JSON.parse(raw); } catch (e) { return; }
-      count++;
-      if (!first) first = performance.now();
-      add(p);
+      all.push(p);
+      if (!(p[1] || '').trim()) blankTotal++;
       if (i > 200000) { text = text.slice(i); i = 0; }
     }
-  };
-  const hit = await cache.match(url);
-  if (hit) {
-    text = await new Response(new Blob([await hit.arrayBuffer()]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
-    emit();
-    if (!first) first = performance.now();
-    const el = performance.now() - t0;
-    if (seq === renderSeq) pagesEl.insertAdjacentHTML('afterbegin',
-      `<div class="lib-stat">محفوظ على الجهاز · ${fmt(count)} صفحة${blank ? ' · ' + fmt(blank) + ' بلا نص في المصدر' : ''}</div>`);
+  }
+  function finish() {
     libLast({ id: b.id, title: b.title });
-    return;
-  }
-  let res;
-  try { res = await fetch(url); } catch (e) { pagesEl.innerHTML = '<div class="note">لا اتصال، ولم يُفتح هذا الكتاب قبلًا على هذا الجهاز.</div>'; return; }
-  if (!res.ok) { pagesEl.innerHTML = '<div class="note">تعذر جلب الكتاب (' + res.status + ').</div>'; return; }
-  const [s1, s2] = res.body.tee();
-  const parts = []; let total = 0;
-  const collect = (async () => {
-    const r = s2.getReader();
-    while (true) { const { value, done } = await r.read(); if (done) break; parts.push(value); total += value.byteLength; }
-  })();
-  const reader = s1.pipeThrough(new DecompressionStream('gzip')).getReader();
-  const dec = new TextDecoder();
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    text += dec.decode(value, { stream: true });
-    emit();
-    if (!first && seq === renderSeq && count > 0) {
-      pagesEl.insertAdjacentHTML('afterbegin',
-        `<div class="lib-stat" id="libStat">أول صفحة بعد ${fmt(Math.round(first - t0))} ms · يُكمل التحميل…</div>`);
+    const pos = libPos()[b.id];
+    if (pos && pos.page && pos.page !== all[0][0]) {
+      const ok = jumpTo(pos.page);
+      if (ok) pagesEl.insertAdjacentHTML('afterbegin',
+        `<div class="lib-lead" id="libResume">تابع من الصفحة ${fmt(pos.page)} · <a href="#" id="libTop">من أول الكتاب</a></div>`);
+      const t = $('#libTop');
+      if (t) t.onclick = (e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
     }
+    observe();
+    updateStat();
+    const cp = currentPage();
+    if (cp) libSetPos(b.id, cp);
   }
-  text += dec.decode(); emit();
-  await collect;
-  const all = new Uint8Array(total); let off = 0;
-  for (const p of parts) { all.set(p, off); off += p.byteLength; }
-  const ok = (await libSha(all.buffer)) === b.file_sha256;
-  const el = performance.now() - t0;
-  if (!ok) {
-    pagesEl.innerHTML = '<div class="note">البصمة لا تطابق الفهرس، فلم نعرض النص ولم نخزّنه.</div>';
-    return;
-  }
-  await cache.put(url, new Response(all)).catch(() => {});
-  const st = $('#libStat');
-  const line = `أول صفحة بعد ${fmt(Math.round(first - t0))} ms · ${fmt(count)} صفحة${blank ? ' · ' + fmt(blank) + ' بلا نص في المصدر' : ''} · البصمة مطابقة`;
-  libLast({ id: b.id, title: b.title });
-  if (st) st.textContent = line;
-  else pagesEl.insertAdjacentHTML('afterbegin', `<div class="lib-stat">${line}</div>`);
 }

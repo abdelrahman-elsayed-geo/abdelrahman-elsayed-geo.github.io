@@ -771,3 +771,32 @@ main {
 .lb-fline { display: block; margin-bottom: 4px; }
 .lb-fnum { color: var(--gold); font-weight: 600; padding: 0 2px; }
 .lb-bas { font-size: .62em; }
+
+/* أدوات القارئ والفهرس */
+.lib-tools { display: flex; gap: 8px; margin: 0 0 12px; }
+.lib-tools .btn { flex: 1; padding: 9px 0; font-size: .82rem; }
+.lib-toc { max-height: 62vh; overflow: auto; margin: 6px -4px 0; }
+.lib-tocrow {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 12px; width: 100%;
+  background: none; border: 0; border-bottom: 1px solid var(--line-2); padding: 10px 4px;
+  font: inherit; color: var(--ink); text-align: right; cursor: pointer;
+}
+.lib-tocrow .t { font-family: var(--text); font-size: .95rem; }
+.lib-tocrow .p { font-family: var(--ui); font-size: .72rem; color: var(--muted); flex: none; }
+.lib-more { width: 100%; margin: 10px 0 22px; }
+.lib-end { text-align: center; color: var(--muted); font-size: .76rem; padding: 14px 0 26px; }
+.lb-blank { opacity: .75; }
+.lib-mhead { font-family: var(--ui); font-size: .74rem; color: var(--muted); margin: 16px 2px 8px; }
+.lib-marks { display: flex; flex-direction: column; gap: 8px; margin-bottom: 6px; }
+.lib-mark { border-color: var(--line); }
+
+/* القارئ لا يتجاوز عرض الشاشة مهما كان في المصدر: عمود محصور، وقطع الكلمات الطويلة */
+.lib-read, .lib-read .wrap, .lb-pg, .lb-p, .lb-foot, .lb-fline, .lb-bayt, .lib-lead, .lib-stat {
+  min-width: 0; max-width: 100%;
+}
+.lb-p, .lb-foot, .lb-fline, .lb-bayt > span, .lb-empty, .lib-lead {
+  overflow-wrap: anywhere; word-break: break-word;
+}
+.lb-bayt { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.lb-bayt > span { min-width: 0; }
+.lib-read { overflow-x: clip; }
