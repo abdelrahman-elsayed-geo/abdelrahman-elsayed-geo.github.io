@@ -789,15 +789,20 @@ function viewAbout(seq, put) {
       </li>
       <li>
         <div class="sn">الصوت</div>
-        <div class="sd">صوت القراءة يعمل داخل التطبيق نفسه، لا على خادم: نموذج Piper للعربية (ar_JO-kareem-medium)،
-        يُنزَّل مرة واحدة (نحو ٣١ ميجابايت) ثم يعمل بلا إنترنت. إن تعذّر تشغيله قرأ التطبيق بصوت الهاتف.
-        التراخيص كما هي: النموذج MIT، وأداة التشكيل libtashkeel MIT، ومحرّك onnxruntime-web MIT،
-        والواجهة الصوتية espeak-ng — ومعها محوّل piper من النص إلى أصوات — GPL-3.0.
+        <div class="sd">صوت القراءة يعمل داخل التطبيق نفسه، لا على خادم. الصوت الأساسي هو «بيان» (Bayan، صوت مراد،
+        مبني على MagpieTTS)، يُنزَّل مرة واحدة (٦٧٦ ميجابايت، بنسبة ٧٠٨ ميجابايت بالعدّ العشري) ثم يعمل بلا إنترنت،
+        ويحتاج WebGPU. وحيث لا يتوفر WebGPU أو لا يستطيع الجهاز تشغيله، يقرأ التطبيق بصوت Piper العربي
+        (ar_JO-kareem-medium، نحو ٣١ ميجابايت) ويقول ذلك في سطر واحد تحت شريط الاستماع.
+        التراخيص كما هي: أوزان بيان بترخيص NVIDIA Open Model، ونموذج Piper MIT، وأداة التشكيل libtashkeel MIT،
+        ومحرّك onnxruntime-web MIT، والواجهة الصوتية espeak-ng — ومعها محوّل piper من النص إلى أصوات — GPL-3.0.
         ولأن هذه الواجهة GPL-3.0 فإن ترخيص «سند» نفسه GPL-3.0.</div>
         <div class="sl"><a href="https://github.com/KhaledElAnsari/nutuq" target="_blank" rel="noopener">Nutuq — Khaled Al-Ansari</a>
+          · <a href="https://huggingface.co/anwar-dev/Bayan-Arabic-TTS-v1.0" target="_blank" rel="noopener">Bayan — Anwar Had</a>
           · <a href="https://huggingface.co/rhasspy/piper-voices" target="_blank" rel="noopener">rhasspy/piper-voices</a>
           · <a href="https://github.com/mush42/libtashkeel" target="_blank" rel="noopener">libtashkeel</a>
           · <a href="https://github.com/espeak-ng/espeak-ng" target="_blank" rel="noopener">espeak-ng</a></div>
+        <div class="sd" style="margin-top:8px">حالة الصوت على هذا الجهاز</div>
+        ${voiceDiagHtml()}
       </li>
       <li>
         <div class="sn">كتب الرجال</div>
@@ -1890,8 +1895,14 @@ function listenBar() {
       <button class="lbtn" id="spTartil" aria-pressed="false">ترتيل (قراءة متمهّلة)</button>
       <button class="lbtn" id="spGap">${gapLabel()}</button>
     </div>
+    <div class="dl" id="spDl" hidden>
+      <div class="dl-h"><b id="spDlTitle">صوت بيان</b><span id="spDlSize"></span></div>
+      <div class="dlbar"><i id="spDlBar"></i></div>
+      <div class="dl-row"><span id="spDlNum"></span><button class="lbtn dl-stop" id="spDlStop">إيقاف التنزيل</button></div>
+    </div>
     <div class="lbar"><i id="spBar"></i></div>
     <p class="l-note" id="spNote"></p>
+    <p class="l-voice" id="spVoice"></p>
   </div>
   <p class="credit" style="margin-top:6px">قراءة بصوت آلي، وقد تخطئ في النطق. المصادر والتراخيص في «عن سند».</p>`;
 }
@@ -1912,6 +1923,12 @@ function wrapMatn(el, text) {
 /* line up the model's words with the displayed ones: same text, only spacing differs */
 function buildMap(words) {
   if (!SP.spans.length || !words || !words.length) return;
+  /* the reader now hands back, for every spoken word, the word on screen it came from: exact, even when
+     ﷺ becomes four words or a number becomes five */
+  if (words[0] && words[0].src !== undefined) {
+    SP.map = words.map(w => (w.span && w.src >= 0 && w.src < SP.spans.length ? w.src : -1));
+    return;
+  }
   if (!SP.map) { SP.map = []; SP.k = 0; }
   if (SP.map.length >= words.length) return;
   const shown = SP.spans.map(s => normWord(s.textContent));
@@ -1984,22 +2001,93 @@ async function phoneSpeak(text) {
 
 function fmtMB(bytes) { return (bytes / 1048576).toFixed(0) + ' ميجابايت'; }
 
+function voiceDiagHtml() {
+  let d = null;
+  try { d = JSON.parse(localStorage.getItem('sanad.voice.diag') || 'null'); } catch (e) {}
+  if (!d) return '<div class="sl" style="margin-top:4px">لم يُشغَّل الصوت على هذا الجهاز بعد. شغّل «استمع» في أي حديث، وستظهر هنا حالة المحرّك وسرعته.</div>';
+  const when = d.at ? new Date(d.at).toLocaleString('ar-EG') : '';
+  const speed = d.rtf ? (d.rtf + '× مدة الصوت') : 'لم تُقرأ صفحة بعد';
+  return '<div class="sl" style="margin-top:4px;line-height:1.9">' +
+    'المحرّك: ' + esc(d.engine || '؟') +
+    ' · WebGPU: ' + (d.webgpu ? 'يعمل' : 'غير مستخدم') +
+    ' · زمن التوليد: ' + esc(speed) +
+    (when ? ' · آخر قراءة: ' + esc(when) : '') + '</div>';
+}
+
+function fmtSize(bytes) { return Math.round(bytes / 1e6) + ' ميجابايت'; }
+
+/* The download panel: what is being fetched, how big it is, how far it has got, and a stop button. */
+function dlPanel(show, o) {
+  const el = $('#spDl');
+  if (!el) return;
+  o = o || {};
+  el.hidden = !show;
+  if (!show) return;
+  if (o.title != null && $('#spDlTitle')) $('#spDlTitle').textContent = o.title;
+  if (o.size != null && $('#spDlSize')) $('#spDlSize').textContent = o.size;
+  if (o.num != null && $('#spDlNum')) $('#spDlNum').textContent = o.num;
+  if (o.pct != null && $('#spDlBar')) $('#spDlBar').style.width = Math.max(0, Math.min(100, o.pct)) + '%';
+  const btn = $('#spDlStop');
+  if (btn) {
+    if (o.hideStop) btn.hidden = true;
+    else { btn.hidden = false; if (o.stopLabel != null) btn.textContent = o.stopLabel; }
+  }
+}
+
+/* Which voice is reading, in one small line. He picked بيان, so he should never wonder why a page sounds different. */
+function voiceLine() {
+  const el = $('#spVoice');
+  if (!el) return;
+  const av = SP.mod && SP.mod.activeVoice ? SP.mod.activeVoice() : null;
+  if (!av) { el.textContent = ''; return; }
+  const isBayan = av.id === 'bayan';
+  el.textContent = isBayan
+    ? 'الصوت: بيان'
+    : 'الصوت: كريم — بيان محتاج WebGPU مش متاح على الجهاز ده، فالتطبيق بيقرأ بصوت Piper';
+}
+
 async function modelSpeak(parts) {
   const mod = await import('./tts/player.js');
+  SP.mod = mod;
   if (!SP.player) SP.player = new mod.Player();
   const total = parts.reduce((n, p) => n + p.text.length, 0);
   spLabel('نجهّز صوت سند…');
-  const texts = parts.map(p => ({ text: p.text, gapBefore: p.gapBefore || 0 }));
-  let seenTotal = 0;
+  const texts = parts.map(p => ({ text: p.text, gapBefore: p.gapBefore || 0, span: !!p.span }));
+  let dlTotal = 0, panelShown = false;
   await SP.player.speak(texts, { speed: SP.tartil ? 0.72 : SP.rate, sentenceGap: SP.tartil ? 0.4 : 0.18 }, {
     onProgress: p => {
-      if (p && p.stage === 'download') {
-        if (p.totalBytes) seenTotal = p.totalBytes;
-        const mb = p.loaded ? (p.loaded / 1048576).toFixed(1) : '0';
-        spLabel(`جارٍ تنزيل صوت سند مرة واحدة… ${mb} من ${seenTotal ? fmtMB(seenTotal) : '٤٠ ميجابايت'}`);
-      } else if (p && p.stage === 'session') {
+      if (!p) return;
+      if (p.stage === 'plan') {
+        dlTotal = p.totalBytes || 0;
+        panelShown = true;
+        SP.dlState = 'downloading';
+        dlPanel(true, {
+          title: (p.voice === 'bayan' ? 'صوت بيان' : 'صوت كريم') + ': تنزيل مرة واحدة',
+          size: dlTotal ? fmtSize(dlTotal) : '',
+          num: '٠ من ' + (dlTotal ? fmtSize(dlTotal) : '؟'),
+          pct: 0, stopLabel: 'إيقاف التنزيل'
+        });
+        spLabel('بننزّل صوت بيان مرة واحدة، وبعدها بيشتغل من غير نت.');
+      } else if (p.stage === 'download') {
+        const loaded = p.overallLoaded != null ? p.overallLoaded : (p.loaded || 0);
+        const tot = p.overallTotal || dlTotal || p.totalBytes || 0;
+        if (!panelShown) {
+          panelShown = true;
+          SP.dlState = 'downloading';
+          dlPanel(true, { title: (p.voice === 'bayan' ? 'صوت بيان' : 'صوت كريم') + ': تنزيل مرة واحدة', size: tot ? fmtSize(tot) : '', stopLabel: 'إيقاف التنزيل' });
+          spLabel('بننزّل صوت بيان مرة واحدة، وبعدها بيشتغل من غير نت.');
+        }
+        dlPanel(true, { num: fmtSize(loaded) + ' من ' + (tot ? fmtSize(tot) : '؟'), pct: tot ? (loaded / tot) * 100 : 0 });
+      } else if (p.stage === 'session') {
+        dlPanel(false);
         spLabel('نجهّز الصوت…');
-      } else if (p && p.stage === 'ready') {
+      } else if (p.stage === 'fallback') {
+        SP.dlState = 'idle';
+        dlPanel(false);
+        spLabel('بيان مش قادر يشتغل على الجهاز ده، فبنقرأ بصوت كريم.');
+      } else if (p.stage === 'ready') {
+        SP.dlState = 'idle';
+        dlPanel(false);
         spLabel('');
       }
     },
@@ -2011,13 +2099,25 @@ async function modelSpeak(parts) {
     },
     onState: (kind, err) => {
       if (kind === 'end') { SP.playing = false; if (SP.btn) SP.btn.innerHTML = I.play + ' استمع'; if (SP.bar) SP.bar.style.width = '100%'; spLabel(''); highlightWord(-1); }
-      if (kind === 'error') { SP.playing = false; spLabel(''); toast('تعذر تشغيل صوت سند — جرّب صوت الهاتف'); }
+      if (kind === 'error') {
+        SP.playing = false;
+        if (String((err && err.message) || '') === 'cancelled') {
+          SP.dlState = 'stopped';
+          dlPanel(true, { stopLabel: 'استكمال التنزيل' });
+          spLabel('وقّفنا التنزيل. اللي نزل محفوظ على جهازك، والاستكمال بيكمّل من مكانه.');
+          if (SP.btn) SP.btn.innerHTML = I.play + ' استمع';
+          return;
+        }
+        spLabel('');
+        toast('تعذر تشغيل صوت سند — جرّب صوت الهاتف');
+      }
     }
   });
   SP.words = SP.player.words || [];
   SP.playing = true;
   SP.btn.innerHTML = I.pause + ' إيقاف مؤقت';
   spLabel('');
+  voiceLine();
 }
 
 function wireListen(matn, isnad) {
@@ -2049,7 +2149,7 @@ function wireListen(matn, isnad) {
   const parts = () => {
     const out = [];
     if (SP.isnadText) out.push({ text: SP.isnadText, gapBefore: 0 });
-    if (SP.matnText) out.push({ text: SP.matnText, gapBefore: SP.gap });
+    if (SP.matnText) out.push({ text: SP.matnText, gapBefore: SP.gap, span: true });
     return out;
   };
   const restart = async () => {
@@ -2058,6 +2158,8 @@ function wireListen(matn, isnad) {
   };
   const start = async () => {
     SP.map = null; SP.k = 0;
+    SP.dlState = 'idle';
+    dlPanel(false);
     const ps = parts();
     if (!ps.length) { toast('لا يوجد نص في هذا الحديث'); return; }
     if (matnEl) wrapMatn(matnEl, SP.matnText);
@@ -2072,6 +2174,16 @@ function wireListen(matn, isnad) {
       toast('تعذر تشغيل صوت سند على هذا الجهاز — سنقرأ بصوت الهاتف');
       SP.mode = 'phone';
       phoneSpeak([SP.isnadText, SP.matnText].filter(Boolean).join('. '));
+    }
+  };
+  const dlStop = $('#spDlStop');
+  if (dlStop) dlStop.onclick = () => {
+    if (SP.dlState === 'downloading') {
+      SP.dlState = 'stopped';
+      if (SP.mod && SP.mod.cancelDownload) SP.mod.cancelDownload();
+      dlStop.textContent = 'استكمال التنزيل';
+    } else {
+      start();
     }
   };
   play.onclick = () => {

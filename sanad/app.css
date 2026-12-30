@@ -680,6 +680,19 @@ main {
 .lbar { flex: 1; height: 4px; border-radius: 4px; background: var(--line-2); overflow: hidden; }
 .lbar i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 4px; transition: width .2s linear; }
 
+/* the one-time voice download: says what it is, how big, how far, and can be stopped */
+.dl { display: flex; flex-direction: column; gap: 6px; padding: 10px 11px; border-radius: 12px; background: var(--paper); border: 1px solid var(--line); }
+.dl[hidden] { display: none; }
+.dl-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-family: var(--ui); font-size: .8rem; color: var(--ink-2); }
+.dl-h b { font-weight: 600; color: var(--accent-ink); }
+.dlbar { height: 6px; border-radius: 6px; background: var(--line-2); overflow: hidden; }
+.dlbar i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 6px; transition: width .25s linear; }
+.dl-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-family: var(--ui); font-size: .76rem; color: var(--ink-3, var(--ink-2)); }
+.dl-stop { flex: 0 0 auto; min-height: 32px; padding: 4px 10px; font-size: .74rem; }
+.dl-stop[hidden] { display: none; }
+.l-voice { margin: 0 2px; font-family: var(--ui); font-size: .72rem; line-height: 1.6; color: var(--ink-3, var(--ink-2)); }
+.l-voice:empty { display: none; }
+
 /* ---------- verify ---------- */
 .verifycard { display: block; margin: 8px 0 4px; padding: 16px; border-radius: 16px; background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent); }
 .verifycard .vc-t { font-size: 1rem; font-weight: 600; color: var(--accent-ink); }

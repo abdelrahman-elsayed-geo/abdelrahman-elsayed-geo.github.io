@@ -1,10 +1,12 @@
 'use strict';
-const V = 'sanad-v18';
+const V = 'sanad-v19';
 const SHELL = [
   './', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest',
   'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png',
   'fonts/amiri.woff2', 'fonts/plex-r.woff2', 'fonts/plex-sb.woff2',
-  'data/library.json'
+  'data/library.json',
+  'tts/player.js', 'tts/voices.js', 'tts/worker.js', 'tts/nutuq.js', 'tts/prep.js',
+  'tts/kareem-engine.js', 'tts/bayan-engine.js', 'tts/bayan-manifest.json'
 ];
 
 self.addEventListener('install', e => {
@@ -37,18 +39,24 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  /* the voice downloader resumes with Range requests and keeps its own partial copies: a 206 stored under the
+     plain URL would later be handed back as if it were the whole file, so range requests never touch this cache */
+  if (req.headers.get('range')) return;
   if (url.origin !== location.origin) {
     /* the on-device voice: model weights from Hugging Face and onnxruntime from jsDelivr.
        Downloaded once on demand, then kept here so the voice works offline. Never precached. */
     const voiceHost = /(^|\.)huggingface\.co$/.test(url.hostname) || /(^|\.)jsdelivr\.net$/.test(url.hostname);
     if (!voiceHost) return;
+    /* the voice downloader resumes with Range requests and keeps its own partial copies; a 206 stored under
+       the plain URL would later be handed back as if it were the whole file, so those never touch this cache */
+    if (req.headers.get('range')) return;
     /* كتب المكتبة لها مخزنها الخاص في الصفحة (sanad-lib-v1)؛ لا نخزّنها مرتين */
     if (/\/datasets\/sanad-library\//.test(url.pathname)) return;
     e.respondWith((async () => {
       const hit = await caches.match(req);
       if (hit) return hit;
       const res = await fetch(req);
-      if (res && res.ok && (res.type === 'cors' || res.type === 'basic')) {
+      if (res && res.status === 200 && (res.type === 'cors' || res.type === 'basic')) {
         const c = await caches.open(V);
         c.put(req, res.clone()).catch(() => {});
       }
