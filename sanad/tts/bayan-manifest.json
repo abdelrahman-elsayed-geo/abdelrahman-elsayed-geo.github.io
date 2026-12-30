@@ -1,0 +1,15 @@
+{
+  "voice": "bayan",
+  "precision": "fp16",
+  "baseUrl": "https://huggingface.co/nutuq-tts/Bayan-Arabic-TTS-v1.0-ONNX/resolve/main/onnx/",
+  "totalBytes": 708464695,
+  "files": {
+    "text_encoder_fp16gpu.onnx": { "bytes": 211531883, "sha256": "8e2094b4bdde9dacdcc4d5d504246d4138dd80340ee6ea722f5c22cf7d4349b6" },
+    "decoder_step_fp16gpu.onnx": { "bytes": 228286229, "sha256": "9ee41533561ad80ddfd3c86139c98c1504428114de8d3a731d3d891104da9570" },
+    "lt_sample_fp16gpu.onnx": { "bytes": 129336316, "sha256": "168702d09e542e036b25ac0de1f86164735d9dd409c375cc5bf76acbe67c8127" },
+    "codec_decoder.onnx": { "bytes": 138632952, "sha256": "b5b32e2ad587f636a1112cb328f51f63f5389bdeb7b4452483bcf659fb083c1a" },
+    "voice_ctx.bin": { "bytes": 666624, "sha256": "12faf8f3b3b2ffc4023d26e65d8c8122a51ee3ab8ccf42de263b17c419bf1f45" },
+    "bos_emb.bin": { "bytes": 3072, "sha256": "51575c98363651dadcddae9358c82e602766ac3b2faaccaa285660605e13fca8" },
+    "bayan_config.json": { "bytes": 7619, "sha256": "1e6b94d6f586538caf9eb36f03e46870b5a0a90457a9317211a1e9ef0e1f41d5" }
+  }
+}

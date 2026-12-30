@@ -1,32 +1,108 @@
-// سند — on-device voice: Piper's ar_JO-kareem voice running in the browser.
-// Model and engine: Nutuq (Khaled Al-Ansari). Voice MIT, libtashkeel MIT, espeak-ng front end GPL-3.0.
-// The model downloads once, is cached in Cache Storage by the worker, and then works offline.
+// سند — on-device voice.
+//
+// The voice we ship is Bayan (MagpieTTS, voice «مراد»), running in the browser on WebGPU. Where WebGPU is
+// missing or the model cannot load, the same reader falls back to Piper's ar_JO-kareem voice, and the screen
+// says which one is reading. Model and engines: Nutuq (Khaled Al-Ansari). Bayan weights: NVIDIA Open Model
+// License. Piper voice MIT, libtashkeel MIT, espeak-ng front end GPL-3.0.
+//
+// The model downloads once (resumable, cancellable), is cached in Cache Storage, and then works offline.
+import { prepText } from './prep.js';
+import { VOICES } from './voices.js';
 
 const ORT_URL = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.webgpu.min.mjs';
-const MODEL_BASE = 'https://huggingface.co/nutuq-tts/piper-ar_JO-kareem-medium-ONNX/resolve/main/onnx/';
+const MODEL_BASE = 'https://huggingface.co/nutuq-tts/Bayan-Arabic-TTS-v1.0-ONNX/resolve/main/onnx/';
+const FALLBACK_BASE = 'https://huggingface.co/nutuq-tts/piper-ar_JO-kareem-medium-ONNX/resolve/main/onnx/';
+
+const PREFERRED = 'bayan';
+const FALLBACK = 'kareem';
 
 let voice = null;
 let loading = null;
+let active = null;      // { id, name, device, why }
+let diag = { engine: null, device: null, webgpu: null, rtf: null, audioSec: 0, computeSec: 0, at: 0 };
+
+function saveDiag() {
+  diag.at = Date.now();
+  try { localStorage.setItem('sanad.voice.diag', JSON.stringify(diag)); } catch (e) {}
+  try { window.SANAD_VOICE = diag; } catch (e) {}
+}
+
+export function voiceDiag() {
+  try {
+    const s = localStorage.getItem('sanad.voice.diag');
+    if (s) return JSON.parse(s);
+  } catch (e) {}
+  return diag;
+}
 
 export function voiceReady() { return !!voice; }
 export function voiceSupported() {
   return typeof Worker !== 'undefined' && typeof AudioContext !== 'undefined';
 }
 
-/** Loads the engine and the model once. onProgress({stage, loaded, total, file}). */
+/** Which voice is reading, in the app's own words. */
+export function activeVoice() { return active; }
+
+/** True when the browser exposes WebGPU and can hand out an adapter. Cached after the first answer. */
+let gpuProbe = null;
+export function webgpuReady() {
+  if (gpuProbe) return gpuProbe;
+  gpuProbe = (async () => {
+    try {
+      if (!navigator.gpu || !navigator.gpu.requestAdapter) return false;
+      const adapter = await navigator.gpu.requestAdapter();
+      return !!adapter;
+    } catch (e) { return false; }
+  })();
+  return gpuProbe;
+}
+
+/** Stops a download in flight. The bytes already received stay on the device, so the next try continues. */
+export async function cancelDownload() {
+  try {
+    const { cancelLoad } = await import('./nutuq.js');
+    cancelLoad();
+  } catch (e) {}
+  loading = null;
+}
+
+async function load(voiceId, device, onProgress) {
+  const { createVoice } = await import('./nutuq.js');
+  const v = VOICES[voiceId];
+  const baseUrl = voiceId === FALLBACK ? FALLBACK_BASE : MODEL_BASE;
+  const got = await createVoice(voiceId, {
+    device,
+    baseUrl,
+    ortUrl: ORT_URL,
+    onProgress: p => { try { onProgress && onProgress(p); } catch (e) {} }
+  });
+  active = { id: voiceId, name: v.name, device, why: null };
+  diag.engine = v.name;
+  diag.device = device;
+  diag.webgpu = device === 'webgpu';
+  saveDiag();
+  return got;
+}
+
+/**
+ * Loads the engine and the model once. onProgress({stage, loaded, totalBytes, overallLoaded, overallTotal, file}).
+ * Bayan first when the device can run it; otherwise the Piper voice, so the reader always speaks.
+ */
 export function prepareVoice(onProgress) {
   if (voice) return Promise.resolve(voice);
   if (loading) return loading;
   loading = (async () => {
-    const { createVoice } = await import('./nutuq.js');
-    const v = await createVoice('kareem', {
-      device: 'webgpu' in navigator && navigator.gpu ? 'webgpu' : 'wasm',
-      baseUrl: MODEL_BASE,
-      ortUrl: ORT_URL,
-      onProgress: p => { try { onProgress && onProgress(p); } catch (e) {} }
-    });
-    voice = v;
-    return v;
+    const ok = await webgpuReady();
+    if (ok) {
+      try {
+        return await load(PREFERRED, 'webgpu', onProgress);
+      } catch (e) {
+        if (String(e && e.message) === 'cancelled') { loading = null; throw e; }
+        // the model is too big for this device, or WebGPU could not build the graphs: speak with Piper
+        try { onProgress && onProgress({ stage: 'fallback', why: String(e && e.message || e) }); } catch (err) {}
+      }
+    }
+    return await load(FALLBACK, 'webgpu' in navigator && navigator.gpu && ok ? 'webgpu' : 'wasm', onProgress);
   })();
   loading.catch(() => { loading = null; });
   return loading;
@@ -72,7 +148,10 @@ export class Player {
     return this.ctx;
   }
 
-  /** texts: [{text, gapBefore}] — gapBefore in seconds of silence before that part. */
+  /**
+   * texts: [{text, gapBefore, span}] — gapBefore in seconds of silence before that part, span true for the
+   * part that is shown word by word on screen.
+   */
   async speak(texts, opts, handlers = {}) {
     const { speed = 1, sentenceGap = 0.18 } = opts || {};
     const v = await prepareVoice(handlers.onProgress);
@@ -86,9 +165,14 @@ export class Player {
     this.onWord = handlers.onWord || null;
     this.onState = handlers.onState || null;
 
+    const id = active ? active.id : null;
+    const gap = id === PREFERRED ? 0 : sentenceGap;      // Bayan: one take per sentence, joined back to back
+    const stretch = !!(id && VOICES[id] && VOICES[id].stretch);
+
     const queue = [];
     let producerDone = false;
     const startedAt = this.nextTime;
+    let audioSec = 0, computeSec = 0;
 
     const schedule = piece => {
       const buf = ctx.createBuffer(1, piece.audio.length, piece.sampleRate || 22050);
@@ -102,7 +186,7 @@ export class Player {
       this.nextTime = at + buf.duration;
       const offset = at;
       for (const w of piece.words || []) {
-        this.words.push({ text: w.text, start: offset + w.start, end: offset + w.end });
+        this.words.push({ text: w.text, start: offset + w.start, end: offset + w.end, src: w.src, span: w.span });
       }
       this.srcs.add(src);
       src.onended = () => { this.srcs.delete(src); };
@@ -112,10 +196,20 @@ export class Player {
       for (const part of texts) {
         if (this.stopFlag) break;
         if (part.gapBefore) this.nextTime += part.gapBefore;
-        for (const chunk of chunkText(part.text)) {
+        const prepped = prepText(part.text);
+        let cursor = 0;                       // how many spoken words of this part we have handed out
+        for (const chunk of chunkText(prepped.text)) {
           if (this.stopFlag) break;
-          for await (const piece of v.stream(chunk, { speed, sentenceGap })) {
+          for await (const piece of v.stream(chunk, { speed, sentenceGap: gap, stretch })) {
             if (this.stopFlag) break;
+            if (piece.words) {
+              for (const w of piece.words) {
+                const k = cursor++;
+                w.src = prepped.map[k] !== undefined ? prepped.map[k] : -1;
+                w.span = !!part.span;
+              }
+            }
+            audioSec += (piece.audio.length / (piece.sampleRate || 22050));
             queue.push(piece);
           }
         }
@@ -137,7 +231,16 @@ export class Player {
     pump();
 
     this.tick();
-    producer.catch(err => { this.onState && this.onState('error', err); });
+    const t0 = performance.now();
+    producer.then(() => {
+      computeSec = (performance.now() - t0) / 1000;
+      if (audioSec > 0) {
+        diag.rtf = +(computeSec / audioSec).toFixed(2);
+        diag.audioSec = +audioSec.toFixed(1);
+        diag.computeSec = +computeSec.toFixed(1);
+        saveDiag();
+      }
+    }).catch(err => { this.onState && this.onState('error', err); });
     return { startedAt };
   }
 

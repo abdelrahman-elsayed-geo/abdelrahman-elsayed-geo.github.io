@@ -89,6 +89,13 @@ export class NutuqVoice {
  * baseUrl (folder with the model files; default: the voice's Hugging Face repo), revision (Hugging Face branch, tag
  * or commit; default "main"), ortUrl (onnxruntime-web's ort.webgpu.min.mjs), threads, onProgress.
  */
+let activeWorker = null;
+
+/** Stops the model download in flight. What already arrived is kept, so the next load resumes. */
+export function cancelLoad() {
+  try { if (activeWorker) activeWorker.postMessage({ type: "cancel" }); } catch (e) {}
+}
+
 export async function createVoice(voice, options = {}) {
   const v = VOICES[voice];
   if (!v) throw new Error(`unknown voice "${voice}" (have: ${Object.keys(VOICES).join(", ")})`);
@@ -97,6 +104,7 @@ export async function createVoice(voice, options = {}) {
   const baseUrl = new URL(options.baseUrl ?? voiceBaseUrl(voice, options.revision), globalThis.location?.href).href;
   const ortUrl = new URL(options.ortUrl ?? ORT_URL, globalThis.location?.href).href;
   const worker = createWorker();
+  activeWorker = worker;
   try {
     const info = await NutuqVoice.call(worker, {
       type: "load", voice, device, precision, baseUrl, ortUrl, threads: options.threads,

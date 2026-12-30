@@ -58,7 +58,9 @@ export const VOICES = {
     precision: { webgpu: "fp16", wasm: "fp32" },
     download: { fp16: "708 MB", fp32: "1.3 GB" },
     diacritics: "recommended",
-    engine: () => import("./kareem-engine.js").then((m) => m.BayanEngine),
+    device: "webgpu",          // the CPU path is ~9x slower than real time: without WebGPU we use Kareem instead
+    stretch: true,             // no duration control in the model, so the reader stretches the audio for speed
+    engine: () => import("./bayan-engine.js").then((m) => m.BayanEngine),
   },
 };
 
@@ -80,7 +82,7 @@ export const SENTENCE_GAP = 0.2;
 /** Sentences each voice says per model call, as its own test page does. */
 export async function splitFor(voice, engine, text, options = {}) {
   if (voice === "bayan") {
-    const { splitText } = await import("./kareem-engine.js");
+    const { splitText } = await import("./bayan-engine.js");
     return splitText(text);
   }
   if (voice === "nabra") return engine.split(text);
