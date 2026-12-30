@@ -622,8 +622,13 @@ async function viewHadith(seq, put, id, n) {
     <div class="isnad ${longIsnad ? 'clamped' : ''}" id="isn">${withSaw(markConnectors(isnad))}</div>
     ${longIsnad ? `<button class="isnad-toggle" id="isnBtn">${I.down} اعرض الإسناد كاملًا</button>` : ''}` : '';
 
-  const grades = (rec.g || []).map(g => `
-    <div class="grade"><span class="who">${esc(g[0])}</span><span class="val ${/sahih/i.test(g[1]) ? 'sahih' : ''}">${esc(g[1])}</span></div>`).join('');
+  const grades = (rec.g || []).map(g => {
+    const ar = arGrade(g[1]);
+    /* two fixed lines per grade: the source string, then its Arabic form — or an empty line of the same
+       height when no word is recognised, so a list of four grades stays a list */
+    return `
+    <div class="grade"><div class="gline"><span class="who">${esc(g[0])}</span><span class="val ${/sahih/i.test(g[1]) ? 'sahih' : ''}">${esc(g[1])}</span></div><span class="gar">${ar ? esc(ar) : ''}</span></div>`;
+  }).join('');
   const ref = rec.r || [];
   const refLine = ref[0] != null ? `<div class="meta-row"><b>الموضع في المصدر:</b><span>الكتاب ${fmt(ref[0])}، الحديث ${fmt(ref[1])}</span></div>` : '';
   const sunnah = SUNNAH[b.id] ? (b.id === 'malik' ? `https://sunnah.com/malik/${n}` : `https://sunnah.com/${SUNNAH[b.id]}:${n}`) : null;
@@ -754,7 +759,9 @@ function viewAbout(seq, put) {
       <li>
         <div class="sn">الكتب ونصوصها</div>
         <div class="sd">نصوص الأحاديث وأرقامها وأحكام المحدثين، منقولة كما وردت في هذه الكتب: لا شرح ولا فتوى،
-        ولا متن ولا حكم كتبناه من عندنا. وما لم يكن في الكتاب حكم منقول ظهر الحديث بلا حكم.</div>
+        ولا متن ولا حكم كتبناه من عندنا. وما لم يكن في الكتاب حكم منقول ظهر الحديث بلا حكم.
+        والأحكام معروضة كما كتبها أصحابها، وبعضها بحروف لاتينية كما في المصدر؛ ويُعرض بجانب كل كلمة حكم لها مقابل عربي معروف،
+        وما لا نعرف له مقابًلا يبقى كما كتبه المصدر.</div>
         <div class="sl" style="line-height:2">${lib.books.map(b => esc(b.title) + (b.author && b.author !== b.title ? ' — ' + esc(b.author) : '')).join('<br>')}</div>
       </li>
       <li>
@@ -1231,6 +1238,38 @@ async function rijal(id) {
 }
 async function narHadiths(id) { const e = await kgEntry(id); return (e && e.h) || []; }
 async function narEdges(id) { const e = await kgEntry(id); return (e && e.e) || {}; }
+
+/* Grades are quoted as their source wrote them, mostly in Latin script. Each grade word with a known
+   Arabic equivalent gets that equivalent beside it; every word we do not recognise — a scholar's name,
+   «Muquf», «Hadith» — stays exactly as the source wrote it, in its place. No verdict is created here. */
+const GRADE_WORDS = {
+  sahih: 'صحيح', daif: 'ضعيف', hasan: 'حسن', shadh: 'شاذ', munkar: 'منكر', mawdu: 'موضوع',
+  batil: 'باطل', isnaad: 'إسناد', sanad: 'إسناد', matn: 'متن', mauquf: 'موقوف', maqtu: 'مقطوع',
+  mursal: 'مرسل', mutawatir: 'متواتر', lighairihi: 'لغيره', bukhari: 'البخاري', muslim: 'مسلم',
+  and: 'و' /* a connective, not a verdict: «Sahih - Bukhari And Muslim» -> «صحيح - البخاري ومسلم» */
+};
+const GRADE_PAIRS = { 'very daif': 'ضعيف جدًا', 'agreed upon': 'متفق عليه' };
+function arGrade(src) {
+  const text = String(src == null ? '' : src).trim();
+  if (!text || text === '-') return '';
+  const out = [];
+  const words = text.split(/(\s+|,|\s-\s|-)/);
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i];
+    if (/^\s+$/.test(w) || w === ',' || w === '-') { out.push(w); continue; }
+    const two = (w + ' ' + (words[i + 2] || '')).toLowerCase().trim();
+    if (GRADE_PAIRS[two]) { out.push(GRADE_PAIRS[two]); i += 2; continue; }
+    const ar = GRADE_WORDS[w.toLowerCase()];
+    if (ar === 'و') {
+      out.push('و');
+      if (/^\s+$/.test(words[i + 1] || '')) i++; /* «و» joins the next word: «ومسلم», not «و مسلم» */
+      continue;
+    }
+    out.push(ar || w);
+  }
+  const res = out.join('').replace(/\s+/g, ' ').trim();
+  return res === text ? '' : res;
+}
 
 function chainBlock(chain) {
   if (!chain || !chain.length) return '';
