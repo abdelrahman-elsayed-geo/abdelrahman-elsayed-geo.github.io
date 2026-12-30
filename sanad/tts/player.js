@@ -169,6 +169,9 @@ export class Player {
    */
   async speak(texts, opts, handlers = {}) {
     const { speed = 1, sentenceGap = 0.18 } = opts || {};
+    /* a stop that ended the last run must not silence this one: clear it before the guard below, so only
+       a stop issued while this run is starting cancels it */
+    this.stopFlag = false;
     const v = await prepareVoice(handlers.onProgress);
     if (this.stopFlag) return;
     const ctx = this.ensureCtx();
