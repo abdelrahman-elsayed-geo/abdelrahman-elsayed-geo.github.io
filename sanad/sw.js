@@ -1,11 +1,11 @@
 'use strict';
-const V = 'sanad-v19';
+const V = 'sanad-v20';
 const SHELL = [
   './', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest',
   'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png',
   'fonts/amiri.woff2', 'fonts/plex-r.woff2', 'fonts/plex-sb.woff2',
   'data/library.json',
-  'tts/player.js', 'tts/voices.js', 'tts/worker.js', 'tts/nutuq.js', 'tts/prep.js',
+  'tts/player.js', 'tts/remote.js', 'tts/voices.js', 'tts/worker.js', 'tts/nutuq.js', 'tts/prep.js',
   'tts/kareem-engine.js', 'tts/bayan-engine.js', 'tts/bayan-manifest.json'
 ];
 

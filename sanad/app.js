@@ -604,6 +604,30 @@ async function findHadith(b, n) {
   return rec ? { rec, idx } : null;
 }
 
+/* Wake the voice service once per session, so the first tap does not pay a cold start. */
+let WARMED = false;
+async function warmVoice() {
+  if (WARMED) return;
+  WARMED = true;
+  try { const m = await import('./tts/remote.js'); await m.serviceReady(); } catch (e) {}
+}
+
+const PREFETCHED = new Set();
+async function prefetchNextHadith(b, n) {
+  if (!SP.everPlayed) return;                 // nothing is fetched until he has actually listened once
+  const k = b.id + ':' + n;
+  if (PREFETCHED.has(k)) return;
+  PREFETCHED.add(k);
+  try {
+    const mod = await import('./tts/remote.js');
+    const f = await findHadith(b, n);
+    if (!f || !f.rec || !f.rec.t) return;
+    const { isnad, matn } = splitIsnad(f.rec.t || '');
+    const t = [isnad, matn].filter(Boolean).join('. ').slice(0, 600);
+    if (t) mod.prefetch(t, null);
+  } catch (e) {}
+}
+
 async function viewHadith(seq, put, id, n) {
   const b = bookOf(id);
   if (!b) { put(`<div class="wrap"><div class="empty"><div class="big">غير موجود</div></div></div>`); return; }
@@ -676,6 +700,8 @@ async function viewHadith(seq, put, id, n) {
   </div>`);
 
   wireListen(matn || '', isnad || '');
+  if (nextN != null) prefetchNextHadith(b, nextN);
+  warmVoice();
   (async () => {
     try {
       const ch = await chainFor(b.id, n);
@@ -2018,6 +2044,12 @@ function fmtSize(bytes) { return Math.round(bytes / 1e6) + ' ميجابايت'; 
 
 /* The download panel: what is being fetched, how big it is, how far it has got, and a stop button. */
 function dlPanel(show, o) {
+  /* the voice comes from the service now: there is nothing to download and no panel to show */
+  const el = $('#spDl');
+  if (el) el.hidden = true;
+  return;
+}
+function dlPanelUnused(show, o) {
   const el = $('#spDl');
   if (!el) return;
   o = o || {};
@@ -2040,18 +2072,31 @@ function voiceLine() {
   if (!el) return;
   const av = SP.mod && SP.mod.activeVoice ? SP.mod.activeVoice() : null;
   if (!av) { el.textContent = ''; return; }
-  const isBayan = av.id === 'bayan';
-  el.textContent = isBayan
-    ? 'الصوت: بيان'
-    : 'الصوت: كريم — بيان محتاج WebGPU مش متاح على الجهاز ده، فالتطبيق بيقرأ بصوت Piper';
+  if (av.id === 'remote') {
+    const i = SP.engineInfo || {};
+    const who = VOICE_NAMES[i.voice] || 'سند';
+    el.textContent = i.fellBack
+      ? 'الصوت: ' + who + ' — الخدمة تعطّلت لحظة، فقرأنا بصوت سند'
+      : 'الصوت: ' + who;
+    return;
+  }
+  el.textContent = 'الصوت: كريم — الخدمة مش متاحة دلوقتي، فالتطبيق بيقرأ من الجهاز';
 }
+
+/* how the service's voices are named on screen */
+const VOICE_NAMES = {
+  'ar-EG-ShakirNeural': 'شاكر',
+  'ar-EG-SalmaNeural': 'سلمى',
+  'M1': 'سند ١', 'M2': 'سند ٢', 'M3': 'سند ٣', 'M4': 'سند ٤', 'M5': 'سند ٥',
+  'F1': 'سند ٦', 'F2': 'سند ٧', 'F3': 'سند ٨', 'F4': 'سند ٩', 'F5': 'سند ١٠'
+};
 
 async function modelSpeak(parts) {
   const mod = await import('./tts/player.js');
   SP.mod = mod;
   if (!SP.player) SP.player = new mod.Player();
   const total = parts.reduce((n, p) => n + p.text.length, 0);
-  spLabel('نجهّز صوت سند…');
+  spLabel('');
   const texts = parts.map(p => ({ text: p.text, gapBefore: p.gapBefore || 0, span: !!p.span }));
   let dlTotal = 0, panelShown = false;
   await SP.player.speak(texts, { speed: SP.tartil ? 0.72 : SP.rate, sentenceGap: SP.tartil ? 0.4 : 0.18 }, {
@@ -2090,6 +2135,10 @@ async function modelSpeak(parts) {
         dlPanel(false);
         spLabel('');
       }
+    },
+    onPiece: piece => {
+      if (piece && piece.engine) SP.engineInfo = { engine: piece.engine, voice: piece.voice, fellBack: piece.fellBack, timed: piece.timed };
+      voiceLine();
     },
     onWord: (idx, t, words) => {
       if (words && words.length) { SP.words = words; buildMap(words); }
@@ -2157,6 +2206,7 @@ function wireListen(matn, isnad) {
     await start();
   };
   const start = async () => {
+    SP.everPlayed = true;
     SP.map = null; SP.k = 0;
     SP.dlState = 'idle';
     dlPanel(false);
@@ -2171,7 +2221,7 @@ function wireListen(matn, isnad) {
       SP.playing = false;
       SP.btn.innerHTML = I.play + ' استمع';
       spLabel('');
-      toast('تعذر تشغيل صوت سند على هذا الجهاز — سنقرأ بصوت الهاتف');
+      toast('صوت سند مش متاح دلوقتي — هنقرأ بصوت الهاتف');
       SP.mode = 'phone';
       phoneSpeak([SP.isnadText, SP.matnText].filter(Boolean).join('. '));
     }
